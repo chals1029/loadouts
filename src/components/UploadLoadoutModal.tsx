@@ -907,6 +907,7 @@ export function UploadLoadoutModal({
                   className="mb-1.5 block text-xs font-semibold text-[#FAFAFA]"
                 >
                   Your IGN
+                  <span className="ml-1.5 font-normal text-white/45">(Optional)</span>
                 </label>
                 <div className="relative">
                   <User className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#A3A3AD]" />
@@ -929,6 +930,7 @@ export function UploadLoadoutModal({
                   className="mb-1.5 block text-xs font-semibold text-[#FAFAFA]"
                 >
                   CODM UID
+                  <span className="ml-1.5 font-normal text-white/45">(Optional)</span>
                 </label>
                 <div className="relative">
                   <Hash className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#A3A3AD]" />
@@ -952,6 +954,7 @@ export function UploadLoadoutModal({
                   className="mb-1.5 block text-xs font-semibold text-[#FAFAFA]"
                 >
                   TikTok Username
+                  <span className="ml-1.5 font-normal text-white/45">(Optional)</span>
                 </label>
                 <div className="relative">
                   <TikTokGlyph className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#A3A3AD]" />
@@ -976,6 +979,7 @@ export function UploadLoadoutModal({
                   className="mb-1.5 block text-xs font-semibold text-[#FAFAFA]"
                 >
                   Instagram (IG)
+                  <span className="ml-1.5 font-normal text-white/45">(Optional)</span>
                 </label>
                 <div className="relative">
                   <InstagramGlyph className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#A3A3AD]" />
