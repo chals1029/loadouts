@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). With no environment variables, the app shows starter builds, saves changes in `data/loadouts.json`, and stores screenshots in `public/uploads`. In development, `/admin` accepts the fallback key `codm-admin-dev` on `localhost`, `127.0.0.1`, and `[::1]` when `ADMIN_SECRET_KEY` is unset. Set `ADMIN_SECRET_KEY` for remote access.
+Open [localhost:3000](http://localhost:3000). With no environment variables, the app shows starter builds, saves changes in `data/loadouts.json`, and stores screenshots in `public/uploads`. In development, `/adminnnnn` accepts the fallback key `codm-admin-dev` on `localhost`, `127.0.0.1`, and `[::1]` when `ADMIN_SECRET_KEY` is unset. Set `ADMIN_SECRET_KEY` for remote access.
 
 For optional services, copy `.env.example` to `.env.local`, fill in the values, and restart Next.js.
 
@@ -19,7 +19,7 @@ For optional services, copy `.env.example` to `.env.local`, fill in the values, 
 
 1. In Google AI Studio, create an API key and set it as `GEMINI_API_KEY`. Screenshot scans use Gemini 3.5 Flash-Lite on the free tier within its quota. Note that Google's Gemini API terms prohibit use in apps likely to be accessed by users under 18 and require a paid tier when serving users in the EEA, Switzerland, or the UK. [Get an API key](https://aistudio.google.com/apikey) · [Model pricing](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite#pricing) · [Terms](https://aistudio.google.com/docs/terms#use-restrictions)
 2. Create a Supabase Free project. In SQL Editor, run [supabase/schema.sql](supabase/schema.sql), then confirm Storage shows the public `loadout-images` bucket. Copy the HTTPS Project URL to `NEXT_PUBLIC_SUPABASE_URL` and a server secret key to `SUPABASE_SERVICE_ROLE_KEY`. A legacy `service_role` key also works. The cloud board starts empty. [Find your Supabase keys](https://supabase.com/docs/guides/getting-started/api-keys)
-3. In Vercel, choose Hobby for personal, non-commercial use and import the repository as a Next.js project. Set the three variables above and set `ADMIN_SECRET_KEY` to a unique random secret. Deploy, then publish a build with a screenshot and verify it loads. Sign in at `/admin` with your new secret. [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Environment variables](https://vercel.com/docs/environment-variables)
+3. In Vercel, choose Hobby for personal, non-commercial use and import the repository as a Next.js project. Set the three variables above and set `ADMIN_SECRET_KEY` to a unique random secret. Deploy, then publish a build with a screenshot and verify it loads. Sign in at `/adminnnnn` with your new secret. [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Environment variables](https://vercel.com/docs/environment-variables)
 
 ## Privacy, moderation & limits
 
