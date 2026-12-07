@@ -64,7 +64,7 @@ function InstagramGlyph({ className = 'h-3 w-3' }: { className?: string }) {
   );
 }
 
-const TIER_LABELS = { S: 'S META', A: 'A TIER', B: 'B TIER' };
+const TIER_LABELS: Record<MetaTier, string> = { S: 'S META' };
 
 function relativeTime(iso: string): string {
   const parsed = new Date(iso).getTime();
@@ -127,12 +127,12 @@ export function WarzoneLoadoutCard({
     metaTier !== undefined
       ? metaTier
       : weapon
-        ? loadout.mode === 'BR'
-          ? weapon.brTier
-          : weapon.mpTier
+        ? (loadout.mode === 'BR' ? weapon.brTier : weapon.mpTier) === 'S'
+          ? 'S'
+          : null
         : loadout.isFeaturedMeta
           ? 'S'
-          : 'A';
+          : null;
   const subtitle = formatLoadoutSubtitle(loadout.weaponName, loadout.title);
   const likeLabel = `${upvoted ? 'Unlike' : 'Like'} ${loadout.weaponName} loadout`;
   const modeMeta = GAME_MODE_META[loadout.mode];

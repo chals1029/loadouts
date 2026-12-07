@@ -53,10 +53,10 @@ export type Playstyle =
   | 'Sniper Support'
   | 'Hipfire';
 
-export type MetaTier = 'S' | 'A' | 'B';
+export type MetaTier = 'S';
 export type MetaTierSetting = MetaTier | 'OFF';
 
-export const META_TIER_SETTINGS: MetaTierSetting[] = ['S', 'A', 'B', 'OFF'];
+export const META_TIER_SETTINGS: MetaTierSetting[] = ['S', 'OFF'];
 
 export type AttachmentSlot =
   | 'Muzzle'
@@ -95,8 +95,8 @@ export interface WeaponCatalogItem {
   slug: string;
   name: string;
   weaponClass: WeaponClass;
-  mpTier: MetaTier;
-  brTier: MetaTier;
+  mpTier: MetaTierSetting;
+  brTier: MetaTierSetting;
   metaNote: string;
   baseStats: Record<StatKey, number>;
 }

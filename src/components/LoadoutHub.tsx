@@ -852,8 +852,8 @@ export function LoadoutHub({
     const weapon = weaponBySlug.get(loadout.weaponSlug);
     const tier = weapon
       ? (loadout.mode === 'BR' ? weapon.brTier : weapon.mpTier)
-      : (loadout.isFeaturedMeta ? 'S' : 'A');
-    const metaTier: MetaTier | null = tier === 'OFF' ? null : tier;
+      : (loadout.isFeaturedMeta ? 'S' : 'OFF');
+    const metaTier: MetaTier | null = tier === 'S' ? 'S' : null;
 
     return (
       <div key={loadout.id} className={!isSpotlight && spotlight?.id === loadout.id ? 'md:hidden' : 'min-w-0'}>
@@ -1364,17 +1364,9 @@ export function LoadoutHub({
                                 <span className="font-mono-num shrink-0 rounded border border-white/10 bg-white/[0.045] px-1.5 py-0.2 text-[9px] font-medium text-[#A3A3AD] uppercase">
                                   {w.weaponClass}
                                 </span>
-                                {tierForMode !== 'OFF' && (
-                                  <span
-                                    className={`font-mono-num shrink-0 rounded border px-1 py-0.2 text-[9px] font-bold ${
-                                      tierForMode === 'S'
-                                        ? 'border-white/40 bg-white/14 text-white'
-                                        : tierForMode === 'A'
-                                          ? 'border-white/25 bg-white/[0.07] text-[#E4E4E7]'
-                                          : 'border-white/16 bg-white/[0.06] text-[#FAFAFA]'
-                                    }`}
-                                  >
-                                    {tierForMode}
+                                {tierForMode === 'S' && (
+                                  <span className="font-mono-num shrink-0 rounded border border-white/40 bg-white/14 px-1 py-0.2 text-[9px] font-bold text-white">
+                                    S
                                   </span>
                                 )}
                               </span>

@@ -200,10 +200,14 @@ function queueLocalWrite<T>(operation: () => Promise<T>): Promise<T> {
 
 interface MetaOverrideRow {
   weapon_slug: string;
-  mp_tier: MetaOverrideEntry['mpTier'];
-  br_tier: MetaOverrideEntry['brTier'];
+  mp_tier: string;
+  br_tier: string;
   meta_note: string;
   updated_at: string;
+}
+
+function normalizeMetaTier(value: unknown): MetaOverrideEntry['mpTier'] {
+  return value === 'S' ? 'S' : 'OFF';
 }
 
 async function readLocalMetaOverrides(): Promise<Record<string, MetaOverrideEntry>> {
@@ -220,8 +224,8 @@ export async function getEffectiveWeapons(): Promise<EffectiveWeaponItem[]> {
     const { data, error } = await sb.client.from('meta_overrides').select('*');
     if (error) throw new Error('Failed to read meta overrides.');
     overrides = Object.fromEntries((data as MetaOverrideRow[]).map((row) => [row.weapon_slug, {
-      mpTier: row.mp_tier,
-      brTier: row.br_tier,
+      mpTier: normalizeMetaTier(row.mp_tier),
+      brTier: normalizeMetaTier(row.br_tier),
       metaNote: row.meta_note,
       updatedAt: row.updated_at,
     }]));
@@ -233,8 +237,8 @@ export async function getEffectiveWeapons(): Promise<EffectiveWeaponItem[]> {
     const override = overrides[weapon.slug];
     return override ? {
       ...weapon,
-      mpTier: override.mpTier,
-      brTier: override.brTier,
+      mpTier: normalizeMetaTier(override.mpTier),
+      brTier: normalizeMetaTier(override.brTier),
       metaNote: override.metaNote || weapon.metaNote,
       isOverridden: true,
     } : weapon;

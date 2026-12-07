@@ -91,12 +91,6 @@ function tierButtonClass(tier: MetaTierSetting, active: boolean): string {
   if (tier === 'S') {
     return 'border-white/45 bg-white/14 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]';
   }
-  if (tier === 'A') {
-    return 'border-white/25 bg-white/[0.07] text-[#E4E4E7]';
-  }
-  if (tier === 'B') {
-    return 'border-white/16 bg-black/40 text-[#E4E4E7]';
-  }
   return 'border-[#F87171]/45 bg-[#F87171]/16 text-[#FCA5A5] shadow-[inset_0_1px_0_rgba(248,113,113,0.22)]';
 }
 

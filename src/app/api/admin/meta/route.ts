@@ -31,7 +31,7 @@ export async function PATCH(request: Request) {
       throw new RequestError('Unknown weapon slug.', 422);
     }
     if (!isMetaTierSetting(mpTier) || !isMetaTierSetting(brTier)) {
-      throw new RequestError('Meta tiers must be S, A, B, or OFF.', 422);
+      throw new RequestError('Meta tiers must be S or OFF.', 422);
     }
     if (note !== undefined && typeof note !== 'string') {
       throw new RequestError('Meta note must be text.', 422);

@@ -18,9 +18,7 @@ interface MetaTierViewProps {
 }
 
 const TIER_CONFIG: Array<{ tier: MetaTier; title: string; subtitle: string }> = [
-  { tier: 'S', title: 'Absolute Meta', subtitle: 'Dominant ranked and scrim picks.' },
-  { tier: 'A', title: 'Strong Contenders', subtitle: 'Competitive alternatives for specific maps and playstyles.' },
-  { tier: 'B', title: 'Situational Picks', subtitle: 'Specialist picks for niche ranges and roles.' },
+  { tier: 'S', title: 'S-Tier Meta', subtitle: 'Dominant ranked and scrim picks.' },
 ];
 
 function normalizeSearch(value: string): string {
@@ -61,7 +59,7 @@ export function MetaTierView({ loadouts, weapons, onSelectWeapon }: MetaTierView
       <header className="flex flex-col gap-3.5 px-1 pt-1 sm:gap-5 sm:pt-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 id="meta-title" className="font-display text-3xl leading-none font-bold tracking-tight sm:text-5xl">
-            Meta Tier List
+            S-Tier Meta
           </h1>
           <p className="mt-1.5 text-sm text-white/65 sm:mt-2">
             {mode === 'MP' ? 'Multiplayer Ranked' : 'Battle Royale'} · {totalMatchingWeapons} {totalMatchingWeapons === 1 ? 'weapon' : 'weapons'}
