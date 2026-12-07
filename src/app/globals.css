@@ -1,26 +1,609 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-base: #000000;
+  --glass-fill: rgba(255, 255, 255, 0.045);
+  --glass-fill-hover: rgba(255, 255, 255, 0.09);
+  --glass-fill-modal: rgba(10, 10, 12, 0.82);
+  --glass-fill-header: rgba(6, 6, 8, 0.72);
+  --glass-recess: rgba(0, 0, 0, 0.54);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-border-strong: rgba(255, 255, 255, 0.24);
+  --glass-rim: rgba(255, 255, 255, 0.22);
+  --glass-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
+  --glass-sheen: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(255, 255, 255, 0.01) 40%,
+    rgba(255, 255, 255, 0) 100%
+  );
+
+  --text-primary: #FFFFFF;
+  --text-secondary: #a3a3ad;
+  --text-muted: #8e8e98;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  --font-ui-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", ui-sans-serif, system-ui,
+    sans-serif;
+  --font-ui-display:
+    "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui,
+    sans-serif;
+  --font-ui-mono:
+    "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-ui-sans);
+  --font-display: var(--font-ui-display);
+  --font-mono: var(--font-ui-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@utility glass-primary {
+  @apply bg-white text-black shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_8px_24px_rgba(255,255,255,0.14)];
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glass-primary:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.9);
+  }
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+html,
+body {
+  background-color: var(--bg-base);
+  color-scheme: dark;
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+button,
+[role="button"] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-ui-sans);
+  color: var(--text-primary);
+  background-color: var(--bg-base);
+  font-optical-sizing: auto;
+  text-rendering: optimizeLegibility;
+}
+
+.font-display {
+  font-family: var(--font-ui-display);
+  font-optical-sizing: auto;
+  letter-spacing: -0.035em;
+}
+
+.font-mono-num {
+  font-family: var(--font-ui-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Consistent high-contrast keyboard focus visibility */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #FFFFFF;
+  outline-offset: 2px;
+}
+
+/* Tactile press feedback: instant response on pointer-down (<= 160ms), explicit properties only */
+.btn-tactical {
+  transition: transform 110ms var(--ease-out), opacity 140ms ease-out;
+}
+
+.btn-tactical:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Scrollbar hiding for mobile horizontal chip strips */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Contain overscroll inside sheets and modals so scrolling never chains to the page behind */
+.sheet-scroll {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Safe-area inset utilities for fixed/sticky mobile chrome */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom-dock {
+  bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+.safe-sheet-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+.safe-modal {
+  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+}
+
+.safe-toast-dock {
+  bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (width >= 768px) {
+  .safe-toast-dock {
+    bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ============================================================================
+   Liquid Glass Material System (Pitch-Black Smoked Glass)
+   ============================================================================ */
+
+/* Sticky translucent navigation chrome */
+.glass-header {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 100%),
+    var(--glass-fill-header);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border: 1px solid var(--glass-border);
+  border-bottom-color: var(--glass-border-strong);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
+    0 18px 40px -12px rgba(0, 0, 0, 0.92);
+}
+
+/* Floating filter rail */
+.glass-dock {
+  background: var(--glass-sheen), var(--glass-fill);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-rim),
+    var(--glass-shadow);
+}
+
+/* Structural frosted glass section (tier groups, KPI cards, empty states) */
+.glass-panel {
+  background: var(--glass-sheen), var(--glass-fill);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-rim),
+    var(--glass-shadow);
+}
+
+/* Interactive loadout card shell with top-edge refraction & fine-pointer hover sheen */
+.glass-card {
+  position: relative;
+  background: var(--glass-sheen), var(--glass-fill);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-rim),
+    var(--glass-shadow);
+}
+
+.glass-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    85% 48% at 50% 0%,
+    rgba(255, 255, 255, 0.09),
+    transparent 62%
+  );
+  opacity: 0;
+  transition: opacity 160ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glass-card:hover {
+    border-color: var(--glass-border-strong);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.3),
+      0 24px 56px rgba(0, 0, 0, 0.92),
+      0 0 0 1px rgba(255, 255, 255, 0.05);
+  }
+  .glass-card:hover::after {
+    opacity: 1;
+  }
+}
+
+/* Recessed pure-dark well inside glass containers (prevents translucent-on-translucent muddiness) */
+.glass-recess {
+  background: var(--glass-recess);
+  border: 1px solid rgba(255, 255, 255, 0.095);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
+    inset 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* Interactive glass chip / button */
+.glass-pill {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 100%),
+    rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.16);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glass-pill:hover:not(:disabled) {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 100%),
+      var(--glass-fill-hover);
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+}
+
+/* Recessed glass input & select control */
+.glass-input {
+  background: rgba(0, 0, 0, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  color: var(--text-primary);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.05),
+    inset 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+.glass-input:focus {
+  border-color: rgba(255, 255, 255, 0.65);
+  background: rgba(0, 0, 0, 0.76);
+}
+
+/* Heavy smoked frosted glass dialog (modals, lightbox, bottom sheets) */
+.glass-modal {
+  background: var(--glass-sheen), var(--glass-fill-modal);
+  backdrop-filter: blur(32px) saturate(190%);
+  -webkit-backdrop-filter: blur(32px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+    0 32px 84px rgba(0, 0, 0, 0.94);
+}
+
+/* Floating frosted obsidian bottom dock for mobile navigation */
+.glass-bottom-dock {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 100%),
+    rgba(8, 8, 11, 0.84);
+  backdrop-filter: blur(28px) saturate(195%);
+  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+    0 20px 48px rgba(0, 0, 0, 0.92);
+}
+
+/* Floating notification toast */
+.glass-toast {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 100%),
+    rgba(10, 10, 12, 0.86);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.2),
+    0 18px 40px rgba(0, 0, 0, 0.9);
+}
+
+/* Modals materialize cleanly from scale(0.96), never scale(0), <= 180ms ease-out */
+.modal-panel {
+  animation: modalEnter 180ms var(--ease-out) both;
+}
+
+/* Native bottom sheet entrance on mobile, modal materialize on >= sm */
+.sheet-panel {
+  animation: sheetSlideUp 220ms var(--ease-out) both;
+}
+
+@media (width >= 640px) {
+  .sheet-panel {
+    animation: modalEnter 180ms var(--ease-out) both;
+  }
+}
+
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.toast-enter {
+  animation: toastEnter 180ms var(--ease-out) both;
+}
+
+@keyframes toastEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes scanSweep {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(360%);
+  }
+}
+
+.scan-beam {
+  animation: scanSweep 1.5s linear infinite;
+}
+
+.armory-search::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.rail-option {
+  display: inline-flex;
+  min-height: 2.15rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  border-radius: 999px;
+  padding-inline: 0.55rem;
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.rail-option[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.13);
+  color: #FFFFFF;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rail-option:hover {
+    color: #FFFFFF;
+  }
+}
+
+@media (width >= 640px) {
+  .rail-group {
+    border-right: 1px solid rgba(255, 255, 255, 0.1);
+    padding-right: 0.5rem;
+  }
+}
+
+.weapon-media {
+  background: radial-gradient(ellipse at center, #1c1c1e, #070708 72%);
+  isolation: isolate;
+}
+
+.weapon-media::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.spotlight-card,
+.tier-section {
+  background: radial-gradient(ellipse at 90% 0%, rgba(255, 255, 255, 0.075), transparent 75%), #0b0b0d;
+}
+
+.tier-section {
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+@media (width >= 1024px) {
+  .spotlight-card .weapon-media {
+    border-right: 1px solid var(--glass-border);
+  }
+}
+
+@media (width < 640px) {
+  .armory-rail {
+    column-gap: 0.35rem;
+  }
+
+  .armory-rail .rail-option {
+    padding-inline: 0.42rem;
+  }
+
+  .armory-rail .rail-option img {
+    max-width: 2rem;
+  }
+}
+
+@media (768px <= width < 1024px) {
+  .spotlight-details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "title attachments"
+      "creator attachments"
+      "stats actions"
+      "footer footer";
+    align-items: start;
+    column-gap: 1.25rem;
+  }
+
+  .spotlight-details .loadout-title { grid-area: title; }
+  .spotlight-details .loadout-creator { grid-area: creator; }
+  .spotlight-details .loadout-attachments { grid-area: attachments; }
+  .spotlight-details .loadout-stats { grid-area: stats; }
+  .spotlight-details .spotlight-actions { grid-area: actions; }
+  .spotlight-details footer { grid-area: footer; }
+}
+
+.media-pill,
+.media-badge {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(12, 12, 14, 0.76);
+  color: #FFFFFF;
+  backdrop-filter: blur(12px) saturate(135%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 8px rgba(0, 0, 0, 0.23);
+}
+
+.media-badge {
+  display: inline-flex;
+  min-height: 1.45rem;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 999px;
+  padding-inline: 0.45rem;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+
+.media-pill-pressed {
+  border-color: #FFFFFF;
+  background: #FFFFFF;
+  color: #000000;
+}
+
+.media-badge-featured {
+  border-color: rgba(234, 193, 114, 0.52);
+  color: #eac172;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .media-pill:hover:not(:disabled):not(.media-pill-pressed) {
+    border-color: rgba(255, 255, 255, 0.52);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .media-pill,
+  .media-badge {
+    backdrop-filter: none;
+  }
+
+  .media-pill:not(.media-pill-pressed),
+  .media-badge:not(.media-pill-pressed) {
+    background: #121215;
+  }
+}
+
+/* ============================================================================
+   Accessibility: Reduced Motion, Reduced Transparency & High Contrast
+   ============================================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-tactical,
+  .glass-card,
+  .glass-card::after {
+    transition: none;
+  }
+  .btn-tactical:active:not(:disabled) {
+    transform: none;
+  }
+  .modal-panel,
+  .sheet-panel,
+  .toast-enter {
+    animation: fadeInSimple 160ms ease both;
+  }
+  .scan-beam,
+  .animate-spin,
+  .animate-pulse {
+    animation: none !important;
+  }
+  @keyframes fadeInSimple {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-header,
+  .glass-dock,
+  .glass-bottom-dock,
+  .glass-panel,
+  .glass-card,
+  .glass-modal,
+  .glass-toast {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: #0a0a0c;
+  }
+  .glass-recess,
+  .glass-pill,
+  .glass-input {
+    background: #121215;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .glass-header,
+  .glass-dock,
+  .glass-bottom-dock,
+  .glass-panel,
+  .glass-card,
+  .glass-modal,
+  .glass-recess,
+  .glass-pill,
+  .glass-input {
+    border-color: rgba(255, 255, 255, 0.36);
+  }
 }

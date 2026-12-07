@@ -1,36 +1,32 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CODM Loadouts
 
-## Getting Started
+A community loadout board for Call of Duty: Mobile builds in Multiplayer and Battle Royale. Share attachments and Gunsmith codes, upload a Gunsmith screenshot for automatic AI extraction, and vote on builds.
 
-First, run the development server:
+**Live site:** [codm-loadouts.vercel.app](https://codm-loadouts.vercel.app)
+
+## Local quickstart
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [localhost:3000](http://localhost:3000). With no environment variables, the app shows starter builds, saves changes in `data/loadouts.json`, and stores screenshots in `public/uploads`. In development, `/admin` accepts the fallback key `codm-admin-dev` on `localhost`, `127.0.0.1`, and `[::1]` when `ADMIN_SECRET_KEY` is unset. Set `ADMIN_SECRET_KEY` for remote access.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+For optional services, copy `.env.example` to `.env.local`, fill in the values, and restart Next.js.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## $0 deployment guide
 
-## Learn More
+1. In Google AI Studio, create an API key and set it as `GEMINI_API_KEY`. Screenshot scans use Gemini 3.5 Flash-Lite on the free tier within its quota. Note that Google's Gemini API terms prohibit use in apps likely to be accessed by users under 18 and require a paid tier when serving users in the EEA, Switzerland, or the UK. [Get an API key](https://aistudio.google.com/apikey) · [Model pricing](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite#pricing) · [Terms](https://aistudio.google.com/docs/terms#use-restrictions)
+2. Create a Supabase Free project. In SQL Editor, run [supabase/schema.sql](supabase/schema.sql), then confirm Storage shows the public `loadout-images` bucket. Copy the HTTPS Project URL to `NEXT_PUBLIC_SUPABASE_URL` and a server secret key to `SUPABASE_SERVICE_ROLE_KEY`. A legacy `service_role` key also works. The cloud board starts empty. [Find your Supabase keys](https://supabase.com/docs/guides/getting-started/api-keys)
+3. In Vercel, choose Hobby for personal, non-commercial use and import the repository as a Next.js project. Set the three variables above and set `ADMIN_SECRET_KEY` to a unique random secret. Deploy, then publish a build with a screenshot and verify it loads. Sign in at `/admin` with your new secret. [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Environment variables](https://vercel.com/docs/environment-variables)
 
-To learn more about Next.js, take a look at the following resources:
+## Privacy, moderation & limits
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **Storage & rate limits:** Vercel uses Supabase for persistent data. Local JSON writes are coordinated within one server process. On Vercel Hobby, in-memory rate limits, including the shared Gemini scan budget across IPs, apply per serverless instance. Higher-traffic deployments can use Upstash Redis or Postgres to share limits across instances.
+- **Image uploads & AI scanning:** When Gemini is configured, uploaded screenshots are sent automatically to Google's Gemini API upon selection (before publishing) for Gunsmith OCR and safety moderation, and published screenshots are publicly viewable by URL. Under Google's unpaid free tier, submitted images may be used by Google to improve its products and reviewed by humans — do not upload private or sensitive images. [Google unpaid data use](https://aistudio.google.com/docs/terms#data-use-unpaid). The API accepts WebP, JPEG, or PNG, with a 600 KiB limit per saved image and a 3 MiB limit per scan.
+- **Cookies & abuse prevention:** The app sets signed `HttpOnly` cookies to remember likes per device and assign an anonymous device identifier. For 72-hour NSFW/abuse moderation bans, only cryptographic hashes of the device identifier and IP address are stored in `device_bans`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## License & disclaimer
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Code in this repository is licensed under the [MIT License](LICENSE). This is an unofficial, fan-made community project and is not affiliated with, endorsed, or sponsored by Activision Publishing, Inc. or Tencent/TiMi Studio Group. Call of Duty: Mobile, weapon names, bundled mode icons (`public/icons/`), and example in-game Gunsmith screenshots (`public/seeds/`) remain the property of their respective trademark and copyright holders.
