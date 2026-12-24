@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { CODM_WEAPONS, findWeaponBySlug } from '@/lib/codm-catalog';
 import {
-  formatLoadoutHeading,
+  formatLoadoutSubtitle,
   GAME_MODE_META,
   MP_SUB_MODES,
   WEAPON_CLASSES,
@@ -32,6 +32,8 @@ import {
   type WeaponClass,
 } from '@/lib/types';
 import { MetaTierView } from './MetaTierView';
+import { lockBodyScroll } from './scrollLock';
+import { ThemeToggle } from './ThemeToggle';
 import { UploadLoadoutModal } from './UploadLoadoutModal';
 import { WarzoneLoadoutCard, copyTextWithFallback } from './WarzoneLoadoutCard';
 
@@ -124,6 +126,12 @@ function normalizeSearch(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+function formatCleanHeading(weaponName: string, title: string): string {
+  const cleanWeapon = weaponName.trim();
+  const subtitle = formatLoadoutSubtitle(cleanWeapon, title);
+  return subtitle ? `${cleanWeapon} / ${subtitle}` : cleanWeapon;
+}
+
 function TikTokGlyph({ className = 'h-3 w-3' }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -153,16 +161,19 @@ function InstagramGlyph({ className = 'h-3 w-3' }: { className?: string }) {
 
 function LoadoutCardSkeleton() {
   return (
-    <div aria-hidden="true" className="glass-card min-w-0 overflow-hidden rounded-[1.5rem]">
-      <div className="aspect-[20/9] animate-pulse bg-white/[0.06]" />
+    <div
+      aria-hidden="true"
+      className="min-w-0 overflow-hidden rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] dark:border-[#27272A] dark:bg-[#111114]"
+    >
+      <div className="aspect-[20/9] animate-pulse bg-[#F4F4F5] dark:bg-[#18181B]" />
       <div className="space-y-3 p-4 sm:p-5">
-        <div className="h-6 w-36 animate-pulse rounded bg-white/10" />
+        <div className="h-6 w-36 animate-pulse rounded-md bg-[#F4F4F5] dark:bg-[#18181B]" />
         <div className="grid grid-cols-2 gap-1.5">
           {Array.from({ length: 5 }, (_, i) => (
-            <div key={i} className="h-6 animate-pulse rounded-md bg-white/[0.06]" />
+            <div key={i} className="h-7 animate-pulse rounded-lg bg-[#F4F4F5] dark:bg-[#18181B]" />
           ))}
         </div>
-        <div className="h-10 animate-pulse rounded-md bg-white/[0.06]" />
+        <div className="h-10 animate-pulse rounded-lg bg-[#F4F4F5] dark:bg-[#18181B]" />
       </div>
     </div>
   );
@@ -250,7 +261,6 @@ export function LoadoutHub({
     };
   }, []);
 
-  // Every vote rewrites the same signed cookie. Keep feed reads and vote writes in order.
   const enqueueFeedRequest = useCallback((request: () => Promise<void>) => {
     const next = feedRequestQueueRef.current.then(request);
     feedRequestQueueRef.current = next.catch(() => {});
@@ -258,49 +268,52 @@ export function LoadoutHub({
   }, []);
 
   const fetchLoadouts = useCallback(
-    (isManualRefresh = false, signal?: AbortSignal) => enqueueFeedRequest(async () => {
-      if (signal?.aborted) return;
-      if (isManualRefresh) {
-        setRefreshing(true);
-      }
-      setFetchError(null);
-      let likedIds = readIdSet(UPVOTED_STORAGE_KEY);
+    (isManualRefresh = false, signal?: AbortSignal) =>
+      enqueueFeedRequest(async () => {
+        if (signal?.aborted) return;
+        if (isManualRefresh) {
+          setRefreshing(true);
+        }
+        setFetchError(null);
+        let likedIds = readIdSet(UPVOTED_STORAGE_KEY);
 
-      try {
-        const res = await fetch('/api/loadouts', { cache: 'no-store', signal });
-        const data = await res.json().catch(() => ({}));
-        if (signal?.aborted) return;
-        if (!res.ok) {
-          throw new Error(data.error || 'Failed to fetch community loadouts.');
-        }
-        if (Array.isArray(data.likedIds)) {
-          likedIds = new Set(data.likedIds.filter((id: unknown): id is string => typeof id === 'string'));
-          writeIdSet(UPVOTED_STORAGE_KEY, likedIds);
-        }
-        if (isManualRefresh || initialLoadouts === undefined) {
-          setLoadouts(Array.isArray(data.loadouts) ? data.loadouts : []);
-          if (Array.isArray(data.weapons) && data.weapons.length > 0) {
-            setWeapons(data.weapons as EffectiveWeaponItem[]);
+        try {
+          const res = await fetch('/api/loadouts', { cache: 'no-store', signal });
+          const data = await res.json().catch(() => ({}));
+          if (signal?.aborted) return;
+          if (!res.ok) {
+            throw new Error(data.error || 'Failed to fetch community loadouts.');
           }
-          if (typeof data.visionConfigured === 'boolean') {
-            setVisionConfigured(data.visionConfigured);
+          if (Array.isArray(data.likedIds)) {
+            likedIds = new Set(
+              data.likedIds.filter((id: unknown): id is string => typeof id === 'string')
+            );
+            writeIdSet(UPVOTED_STORAGE_KEY, likedIds);
+          }
+          if (isManualRefresh || initialLoadouts === undefined) {
+            setLoadouts(Array.isArray(data.loadouts) ? data.loadouts : []);
+            if (Array.isArray(data.weapons) && data.weapons.length > 0) {
+              setWeapons(data.weapons as EffectiveWeaponItem[]);
+            }
+            if (typeof data.visionConfigured === 'boolean') {
+              setVisionConfigured(data.visionConfigured);
+            }
+          }
+          if (isManualRefresh) pushToast('Loadout feed synced', 'success');
+        } catch (err) {
+          if (signal?.aborted) return;
+          const msg = err instanceof Error ? err.message : 'Unable to reach loadout server.';
+          if (isManualRefresh || initialLoadouts === undefined) setFetchError(msg);
+          if (isManualRefresh) pushToast(msg, 'error');
+        } finally {
+          if (!signal?.aborted) {
+            setUpvotedIds(likedIds);
+            setLikesReady(true);
+            setLoading(false);
+            setRefreshing(false);
           }
         }
-        if (isManualRefresh) pushToast('Loadout feed synced', 'success');
-      } catch (err) {
-        if (signal?.aborted) return;
-        const msg = err instanceof Error ? err.message : 'Unable to reach loadout server.';
-        if (isManualRefresh || initialLoadouts === undefined) setFetchError(msg);
-        if (isManualRefresh) pushToast(msg, 'error');
-      } finally {
-        if (!signal?.aborted) {
-          setUpvotedIds(likedIds);
-          setLikesReady(true);
-          setLoading(false);
-          setRefreshing(false);
-        }
-      }
-    }),
+      }),
     [enqueueFeedRequest, initialLoadouts, pushToast]
   );
 
@@ -343,12 +356,10 @@ export function LoadoutHub({
     };
   }, [openFilter]);
 
-  // Mobile filter bottom sheet focus trap + Escape close + scroll-to-section + trigger restoration
   useEffect(() => {
     if (!mobileFiltersOpen) return;
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const releaseScrollLock = lockBodyScroll();
 
     const rafId = window.requestAnimationFrame(() => {
       if (mobileFilterSection === 'guns') {
@@ -399,7 +410,7 @@ export function LoadoutHub({
 
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
       const trigger = mobileFiltersTriggerRef.current;
@@ -410,10 +421,10 @@ export function LoadoutHub({
     };
   }, [mobileFiltersOpen, mobileFilterSection]);
 
-  // Lightbox focus trap + Escape close + trigger focus restoration
   useEffect(() => {
     if (!lightboxLoadout) return;
 
+    const releaseScrollLock = lockBodyScroll();
     const rafId = window.requestAnimationFrame(() => {
       lightboxRef.current?.focus();
     });
@@ -455,6 +466,7 @@ export function LoadoutHub({
 
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      releaseScrollLock();
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
       const trigger = lightboxTriggerRef.current;
@@ -465,10 +477,7 @@ export function LoadoutHub({
     };
   }, [lightboxLoadout]);
 
-  const weaponBySlug = useMemo(
-    () => new Map(weapons.map((w) => [w.slug, w])),
-    [weapons]
-  );
+  const weaponBySlug = useMemo(() => new Map(weapons.map((w) => [w.slug, w])), [weapons]);
 
   const { buildCountBySlug, buildCountByCategory } = useMemo(() => {
     const bySlug = new Map<string, number>();
@@ -492,6 +501,7 @@ export function LoadoutHub({
     }
     return counts;
   }, [weapons]);
+
   const categoryGunCount = gunCountByCategory.get(categoryFilter) ?? 0;
   const categoryBuildCount = buildCountByCategory.get(categoryFilter) ?? 0;
 
@@ -508,7 +518,6 @@ export function LoadoutHub({
     });
 
     return [...matched].sort((a, b) => {
-      // Pin newly added Signal 50 at top when unfiltered or equally matched
       if (!qRaw) {
         if (a.slug === 'signal-50' && b.slug !== 'signal-50') return -1;
         if (b.slug === 'signal-50' && a.slug !== 'signal-50') return 1;
@@ -555,10 +564,7 @@ export function LoadoutHub({
     (selectedWeaponSlug ? 1 : 0) +
     (sortBy !== 'trending' ? 1 : 0);
 
-  const sndSubMeta = useMemo(
-    () => MP_SUB_MODES.find((m) => m.value === 'snd'),
-    []
-  );
+  const sndSubMeta = useMemo(() => MP_SUB_MODES.find((m) => m.value === 'snd'), []);
 
   const filteredLoadouts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -601,23 +607,25 @@ export function LoadoutHub({
       return true;
     });
 
-    return list.map((item) => {
-      const liked = optimisticLikes.get(item.id);
-      return liked === undefined
-        ? item
-        : { ...item, upvotes: Math.max(0, item.upvotes + (liked ? 1 : -1)) };
-    }).sort((a, b) => {
-      if (sortBy === 'top') {
-        if (b.upvotes !== a.upvotes) return b.upvotes - a.upvotes;
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      }
-      if (sortBy === 'newest') {
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      }
-      const diff = trendingScore(b) - trendingScore(a);
-      if (Math.abs(diff) > 0.001) return diff;
-      return b.upvotes - a.upvotes;
-    });
+    return list
+      .map((item) => {
+        const liked = optimisticLikes.get(item.id);
+        return liked === undefined
+          ? item
+          : { ...item, upvotes: Math.max(0, item.upvotes + (liked ? 1 : -1)) };
+      })
+      .sort((a, b) => {
+        if (sortBy === 'top') {
+          if (b.upvotes !== a.upvotes) return b.upvotes - a.upvotes;
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        }
+        if (sortBy === 'newest') {
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        }
+        const diff = trendingScore(b) - trendingScore(a);
+        if (Math.abs(diff) > 0.001) return diff;
+        return b.upvotes - a.upvotes;
+      });
   }, [
     loadouts,
     modeFilter,
@@ -697,20 +705,23 @@ export function LoadoutHub({
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || typeof data.liked !== 'boolean' || data.loadout?.id !== id) {
-          throw new Error(formatServerErrorMessage(
-            res,
-            data.error,
-            res.status === 429 ? 'Rate limit reached for likes.' : 'Could not update like.'
-          ));
+          throw new Error(
+            formatServerErrorMessage(
+              res,
+              data.error,
+              res.status === 429 ? 'Rate limit reached for likes.' : 'Could not update like.'
+            )
+          );
         }
 
         const liked: boolean = data.liked;
         const loadout: LoadoutRecord = data.loadout;
         setUpvotedIds((prev) => updateIdMembership(prev, id, liked));
-        writeIdSet(UPVOTED_STORAGE_KEY, updateIdMembership(readIdSet(UPVOTED_STORAGE_KEY), id, liked));
-        setLoadouts((prev) =>
-          prev.map((item) => (item.id === id ? loadout : item))
+        writeIdSet(
+          UPVOTED_STORAGE_KEY,
+          updateIdMembership(readIdSet(UPVOTED_STORAGE_KEY), id, liked)
         );
+        setLoadouts((prev) => prev.map((item) => (item.id === id ? loadout : item)));
         pushToast(liked ? 'Liked build' : 'Removed like', 'success');
       } catch (err) {
         pushToast(err instanceof Error ? err.message : 'Could not update like.', 'error');
@@ -754,7 +765,10 @@ export function LoadoutHub({
         throw new Error(errMsg);
       }
 
-      writeIdSet(REPORTED_STORAGE_KEY, updateIdMembership(readIdSet(REPORTED_STORAGE_KEY), id, true));
+      writeIdSet(
+        REPORTED_STORAGE_KEY,
+        updateIdMembership(readIdSet(REPORTED_STORAGE_KEY), id, true)
+      );
       setLoadouts((prev) =>
         prev.map((item) =>
           item.id === id
@@ -793,10 +807,10 @@ export function LoadoutHub({
     window.setTimeout(() => {
       const anchor = resultsRef.current;
       if (!anchor) return;
-      const headerHeight = headerRef.current?.getBoundingClientRect().height ?? 136;
+      const headerHeight = headerRef.current?.getBoundingClientRect().height ?? 80;
       const targetTop = Math.max(
         0,
-        anchor.getBoundingClientRect().top + window.scrollY - headerHeight - 24
+        anchor.getBoundingClientRect().top + window.scrollY - headerHeight - 20
       );
       window.scrollTo({
         top: targetTop,
@@ -830,6 +844,8 @@ export function LoadoutHub({
       setLightboxCopied(true);
       pushToast(`Copied ${loadout.weaponName} code`, 'success');
       window.setTimeout(() => setLightboxCopied(false), 1800);
+    } else {
+      pushToast('Could not copy Gunsmith code. Please copy manually.', 'error');
     }
   }
 
@@ -840,23 +856,31 @@ export function LoadoutHub({
       setLightboxUidCopied(true);
       pushToast(`Copied ${loadout.creatorName}'s CODM UID`, 'success');
       window.setTimeout(() => setLightboxUidCopied(false), 1800);
+    } else {
+      pushToast('Could not copy CODM UID. Please copy manually.', 'error');
     }
   }
 
   const showStandaloneNetworkError = Boolean(fetchError && loadouts.length === 0 && !loading);
-  const spotlight = !loading && !hasActiveFilters && sortBy === 'trending'
-    ? filteredLoadouts[0]
-    : undefined;
+  const spotlight =
+    !loading && !hasActiveFilters && sortBy === 'trending' ? filteredLoadouts[0] : undefined;
 
   function renderCard(loadout: LoadoutRecord, isSpotlight = false) {
     const weapon = weaponBySlug.get(loadout.weaponSlug);
     const tier = weapon
-      ? (loadout.mode === 'BR' ? weapon.brTier : weapon.mpTier)
-      : (loadout.isFeaturedMeta ? 'S' : 'OFF');
+      ? loadout.mode === 'BR'
+        ? weapon.brTier
+        : weapon.mpTier
+      : loadout.isFeaturedMeta
+        ? 'S'
+        : 'OFF';
     const metaTier: MetaTier | null = tier === 'S' ? 'S' : null;
 
     return (
-      <div key={loadout.id} className={!isSpotlight && spotlight?.id === loadout.id ? 'md:hidden' : 'min-w-0'}>
+      <div
+        key={loadout.id}
+        className={!isSpotlight && spotlight?.id === loadout.id ? 'md:hidden' : 'min-w-0'}
+      >
         <WarzoneLoadoutCard
           spotlight={isSpotlight}
           loadout={loadout}
@@ -866,8 +890,13 @@ export function LoadoutHub({
           reported={reportedIds.has(loadout.id)}
           onUpvote={(id) => void handleUpvote(id)}
           onReport={(id) => void handleReport(id)}
-          onCopyCode={(_code, weaponName) => pushToast(`Copied ${weaponName} Gunsmith code`, 'success')}
-          onCopyUid={(_uid, creatorName) => pushToast(`Copied ${creatorName}'s CODM UID`, 'success')}
+          onCopyCode={(_code, weaponName) =>
+            pushToast(`Copied ${weaponName} Gunsmith code`, 'success')
+          }
+          onCopyUid={(_uid, creatorName) =>
+            pushToast(`Copied ${creatorName}'s CODM UID`, 'success')
+          }
+          onCopyError={(message) => pushToast(message, 'error')}
           onInspectLoadout={(item) => {
             lightboxTriggerRef.current =
               document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -885,143 +914,193 @@ export function LoadoutHub({
       ? MP_SUB_MODES.find((m) => m.value === lightboxLoadout.mpSubMode)
       : undefined;
 
+  const railBtnBase =
+    'btn-tactile inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap';
+  const railBtnActive =
+    'bg-[#09090B] text-white dark:bg-[#FAFAFA] dark:text-[#09090B]';
+  const railBtnIdle =
+    'text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]';
+
   return (
-    <div className="min-h-dvh pb-28 md:pb-16">
-      <header ref={headerRef} className="safe-top sticky top-0 z-30 mx-auto max-w-[85rem] px-3 pt-2 sm:px-6 md:pt-3">
-        <div className="glass-header grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 rounded-[1.35rem] px-3 py-2 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-x-4 md:rounded-full md:px-5 md:py-3">
-          <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-2 md:gap-5">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('loadouts');
-                resetAllFilters();
-              }}
-              className="btn-tactical font-display shrink-0 text-left text-sm font-extrabold tracking-[0.08em]"
-            >
-              CODM LOADOUTS
-            </button>
+    <div className="min-h-dvh bg-[#FFFFFF] pb-28 text-[#09090B] dark:bg-[#09090B] dark:text-[#FAFAFA] md:pb-16">
+      {/* Crisp Flat Editorial Sticky Header */}
+      <header
+        ref={headerRef}
+        className="safe-header sticky top-0 z-30 border-b border-[#E4E4E7] bg-[#FFFFFF] dark:border-[#27272A] dark:bg-[#09090B]"
+      >
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[#09090B] focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white dark:focus:bg-[#FAFAFA] dark:focus:text-[#09090B]"
+        >
+          Skip to content
+        </a>
 
-            <nav aria-label="Primary views" className="glass-recess hidden rounded-full p-0.5 md:flex">
-              {(['loadouts', 'meta'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => {
-                    setOpenFilter(null);
-                    setActiveTab(tab);
-                  }}
-                  aria-current={activeTab === tab ? 'page' : undefined}
-                  className={`btn-tactical min-h-8 rounded-full px-2.5 text-xs font-semibold sm:px-3 ${activeTab === tab ? 'glass-primary' : 'text-white/65 hover:text-white'}`}
-                >
-                  {tab === 'loadouts' ? 'Armory' : 'Meta'}
-                </button>
-              ))}
-            </nav>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => openMobileFilters('all')}
-            aria-label={activeFilterCount > 0 ? `Open filters, ${activeFilterCount} active` : 'Open filters'}
-            aria-expanded={mobileFiltersOpen}
-            className={`btn-tactical col-start-2 row-start-1 inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold md:hidden ${
-              activeFilterCount > 0
-                ? 'border-white/45 bg-white/14 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
-                : 'glass-pill text-white'
-            }`}
-          >
-            <SlidersHorizontal className="size-3.5 shrink-0" />
-            <span>Filters</span>
-            {activeFilterCount > 0 && (
-              <span className="font-mono-num inline-flex size-5 items-center justify-center rounded-full bg-white text-[10px] font-bold text-black">
-                {activeFilterCount}
-              </span>
-            )}
-          </button>
-
-          <div className={`relative col-span-2 row-start-2 min-w-0 md:col-span-1 md:col-start-2 md:row-start-1 ${activeTab === 'meta' ? 'hidden md:block' : 'block'}`}>
-            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-white/55" />
-            <input
-              type="search"
-              enterKeyHint="search"
-              autoCapitalize="none"
-              autoCorrect="off"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                if (activeTab !== 'loadouts') setActiveTab('loadouts');
-              }}
-              placeholder={`Search ${weapons.length} guns, codes, skins…`}
-              aria-label="Search loadouts"
-              className="armory-search glass-input min-h-10 w-full rounded-full pr-10 pl-10 text-base placeholder:text-white/55 md:pr-9 md:text-sm"
-            />
-            {searchQuery && (
+        <div className="mx-auto max-w-7xl px-4 py-2.5 sm:px-6 md:py-0 lg:px-8">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 md:flex md:h-16 md:items-center md:justify-between md:gap-4">
+            {/* Left: Brand + Primary View Switcher */}
+            <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-3 md:gap-5">
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-white/65 hover:text-white md:size-7"
+                onClick={() => {
+                  setActiveTab('loadouts');
+                  resetAllFilters();
+                }}
+                className="btn-tactile inline-flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg pr-1 text-left"
               >
-                <X className="size-4" />
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
+                  <Crosshair className="size-4" aria-hidden="true" />
+                </span>
+                <span className="font-display text-base font-bold tracking-tight text-[#09090B] dark:text-[#FAFAFA] sm:text-lg">
+                  CODM<span className="text-[#52525B] dark:text-[#A1A1AA]">Loadouts</span>
+                </span>
               </button>
-            )}
-          </div>
 
-          <button
-            type="button"
-            onClick={() => setUploadOpen(true)}
-            className="btn-tactical glass-primary col-start-3 row-start-1 hidden min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold md:inline-flex"
-          >
-            <Plus className="size-4" />
-            Upload
-          </button>
+              <nav
+                aria-label="Primary views"
+                className="hidden items-center gap-1 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] p-1 dark:border-[#27272A] dark:bg-[#111114] md:flex"
+              >
+                {(['loadouts', 'meta'] as const).map((tab) => {
+                  const active = activeTab === tab;
+                  return (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => {
+                        setOpenFilter(null);
+                        setActiveTab(tab);
+                      }}
+                      aria-current={active ? 'page' : undefined}
+                      className={`btn-tactile inline-flex min-h-8 items-center rounded-md px-3 text-xs font-semibold ${
+                        active
+                          ? 'bg-[#09090B] text-white dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                          : 'text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]'
+                      }`}
+                    >
+                      {tab === 'loadouts' ? 'Armory' : 'Meta'}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            {/* Mobile Right: Theme Toggle + Filters */}
+            <div className="col-start-2 row-start-1 flex shrink-0 items-center gap-2 md:hidden">
+              <ThemeToggle />
+              <button
+                type="button"
+                onClick={() => openMobileFilters('all')}
+                aria-label={
+                  activeFilterCount > 0 ? `Open filters, ${activeFilterCount} active` : 'Open filters'
+                }
+                aria-expanded={mobileFiltersOpen}
+                className={`btn-tactile inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                  activeFilterCount > 0
+                    ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                    : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA]'
+                }`}
+              >
+                <SlidersHorizontal className="size-3.5 shrink-0" />
+                <span>Filters</span>
+                {activeFilterCount > 0 && (
+                  <span className="font-mono-num inline-flex size-5 items-center justify-center rounded-md bg-white text-[10px] font-bold text-[#09090B] dark:bg-[#09090B] dark:text-[#FAFAFA]">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {/* Center Search */}
+            <div
+              className={`relative col-span-2 row-start-2 min-w-0 md:flex-1 md:max-w-md ${
+                activeTab === 'meta' ? 'hidden md:block' : 'block'
+              }`}
+            >
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#71717A] dark:text-[#A1A1AA]"
+              />
+              <input
+                type="search"
+                enterKeyHint="search"
+                autoCapitalize="none"
+                autoCorrect="off"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  if (activeTab !== 'loadouts') setActiveTab('loadouts');
+                }}
+                placeholder={`Search ${weapons.length} guns, codes, skins...`}
+                aria-label="Search loadouts"
+                className="armory-search min-h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] pr-10 pl-10 text-base text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:bg-[#FFFFFF] focus:outline-none dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] md:min-h-10 md:pr-9 md:text-sm"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-[#52525B] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] md:size-7"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+            </div>
+
+            {/* Desktop Right: Theme Toggle + Upload CTA */}
+            <div className="hidden shrink-0 items-center gap-2 md:flex">
+              <ThemeToggle />
+              <button
+                type="button"
+                onClick={() => setUploadOpen(true)}
+                className="btn-tactile inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#09090B] px-4 py-1.5 text-sm font-semibold text-white hover:bg-[#27272A] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
+              >
+                <Plus className="size-4" />
+                <span>Upload</span>
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[85rem] px-3 pt-2.5 sm:px-6 md:pt-7">
-        {/* Inline Retryable Error Banner (when existing loadouts are still displayed) */}
+      <main id="main-content" className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 md:pt-7 lg:px-8">
+        {/* Inline Retryable Error Banner */}
         {fetchError && !showStandaloneNetworkError && (
           <div
             role="alert"
-            className="glass-panel mb-4 flex flex-col gap-3 rounded-2xl border-[#F87171]/40 bg-[#F87171]/[0.08] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+            className="mb-4 flex flex-col gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 dark:border-rose-500/40 dark:bg-rose-950/50 sm:flex-row sm:items-center sm:justify-between"
           >
-            <div className="flex items-start gap-2.5 text-xs text-[#F87171] sm:text-sm">
+            <div className="flex items-start gap-2.5 text-xs font-medium text-rose-800 dark:text-rose-200 sm:text-sm">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <span>{fetchError}</span>
             </div>
             <button
               type="button"
               onClick={() => void fetchLoadouts(true)}
-              className="btn-tactical inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#F87171]/50 bg-[#F87171]/16 px-3.5 py-1.5 text-xs font-semibold text-[#FAFAFA] hover:bg-[#F87171]/25"
+              className="btn-tactile inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-[#FFFFFF] px-3.5 text-xs font-semibold text-rose-900 hover:bg-rose-100 dark:border-rose-500/45 dark:bg-[#111114] dark:text-rose-200"
             >
               <RefreshCw className="size-3.5" />
-              Retry
+              <span>Retry</span>
             </button>
           </div>
         )}
 
         {activeTab === 'loadouts' ? (
-          <div
-            ref={resultsRef}
-            id="loadout-results"
-            className="space-y-3 md:space-y-5"
-          >
+          <div ref={resultsRef} id="loadout-results" className="space-y-4 md:space-y-6">
             {spotlight && <div className="hidden md:block">{renderCard(spotlight, true)}</div>}
 
             {/* Slim One-Tap Mobile Quick Filter Chip Strip (< md only) */}
             <div
               role="region"
               aria-label="Quick loadout filters"
-              className="no-scrollbar -mx-3 flex h-10 items-center gap-1.5 overflow-x-auto px-3 sm:-mx-6 sm:px-6 md:hidden"
+              className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 md:hidden"
             >
               <button
                 type="button"
                 aria-pressed={modeFilter === 'ALL' && mpSubModeFilter === 'ALL'}
                 onClick={() => handleModeFilterChange('ALL')}
-                className={`btn-tactical inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ${
+                className={`btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3.5 text-xs font-semibold ${
                   modeFilter === 'ALL' && mpSubModeFilter === 'ALL'
-                    ? 'glass-primary font-bold'
-                    : 'glass-pill text-white/80'
+                    ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                    : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA]'
                 }`}
               >
                 All
@@ -1034,30 +1113,38 @@ export function LoadoutHub({
                   setModeFilter('MP');
                   setMpSubModeFilter('ALL');
                 }}
-                className={`btn-tactical inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold ${
+                className={`btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
                   modeFilter === 'MP' && mpSubModeFilter === 'ALL'
-                    ? 'glass-primary font-bold'
-                    : 'glass-pill text-white/80'
+                    ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                    : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA]'
                 }`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={GAME_MODE_META.MP.icon} alt="" className="h-3.5 w-auto shrink-0 object-contain" />
-                MP
+                <img
+                  src={GAME_MODE_META.MP.icon}
+                  alt=""
+                  className="h-3.5 w-auto shrink-0 object-contain"
+                />
+                <span>MP</span>
               </button>
 
               <button
                 type="button"
                 aria-pressed={modeFilter === 'BR'}
                 onClick={() => handleModeFilterChange('BR')}
-                className={`btn-tactical inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold ${
+                className={`btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
                   modeFilter === 'BR'
-                    ? 'glass-primary font-bold'
-                    : 'glass-pill text-white/80'
+                    ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                    : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA]'
                 }`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={GAME_MODE_META.BR.icon} alt="" className="h-3.5 w-auto shrink-0 object-contain" />
-                BR
+                <img
+                  src={GAME_MODE_META.BR.icon}
+                  alt=""
+                  className="h-3.5 w-auto shrink-0 object-contain"
+                />
+                <span>BR</span>
               </button>
 
               {sndSubMeta && (
@@ -1071,68 +1158,90 @@ export function LoadoutHub({
                       handleMpSubModeFilterChange('snd');
                     }
                   }}
-                  className={`btn-tactical inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold ${
+                  className={`btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
                     mpSubModeFilter === 'snd'
-                      ? 'glass-primary font-bold'
-                      : 'glass-pill text-white/80'
+                      ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                      : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA]'
                   }`}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={sndSubMeta.icon} alt="" className="h-3.5 w-auto shrink-0 object-contain" />
-                  S&amp;D
+                  <span
+                    className={`inline-flex shrink-0 items-center justify-center rounded px-1 py-0.5 ${
+                      mpSubModeFilter === 'snd'
+                        ? 'bg-transparent p-0 dark:bg-[#18181B] dark:px-1 dark:py-0.5'
+                        : 'bg-[#18181B] dark:bg-transparent dark:p-0'
+                    }`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={sndSubMeta.icon}
+                      alt=""
+                      className="h-3.5 w-auto shrink-0 object-contain"
+                    />
+                  </span>
+                  <span>S&amp;D</span>
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => openMobileFilters('guns')}
-                className={`btn-tactical inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold ${
+                className={`btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
                   selectedWeaponSlug
-                    ? 'border-white/50 bg-white/16 text-white'
-                    : 'glass-pill text-white/80'
+                    ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                    : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA]'
                 }`}
               >
                 <Crosshair className="size-3.5 shrink-0" />
                 <span className="max-w-28 truncate">{activeWeaponInfo ?? 'Guns'}</span>
-                <ChevronDown className="size-3 shrink-0 opacity-70" />
+                <ChevronDown className="size-3 shrink-0 opacity-75" />
               </button>
 
               <button
                 type="button"
                 onClick={() => openMobileFilters('categories')}
-                className={`btn-tactical inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold ${
+                className={`btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
                   categoryFilter !== 'ALL'
-                    ? 'border-white/50 bg-white/16 text-white'
-                    : 'glass-pill text-white/80'
+                    ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                    : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA]'
                 }`}
               >
                 <Layers className="size-3.5 shrink-0" />
                 <span>{categoryFilter === 'ALL' ? 'Category' : categoryFilter}</span>
-                <ChevronDown className="size-3 shrink-0 opacity-70" />
+                <ChevronDown className="size-3 shrink-0 opacity-75" />
               </button>
 
               <button
                 type="button"
                 onClick={cycleMobileSort}
-                aria-label={`Sort: ${sortBy === 'trending' ? 'Trending' : sortBy === 'top' ? 'Top Rated' : 'Newest'}. Tap to switch sort order.`}
-                className={`btn-tactical inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold ${
+                aria-label={`Sort: ${
+                  sortBy === 'trending' ? 'Trending' : sortBy === 'top' ? 'Top Rated' : 'Newest'
+                }. Tap to switch sort order.`}
+                className={`btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
                   sortBy !== 'trending'
-                    ? 'border-white/50 bg-white/16 text-white'
-                    : 'glass-pill text-white/80'
+                    ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                    : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA]'
                 }`}
               >
                 <ArrowUpDown className="size-3.5 shrink-0" />
-                <span>{sortBy === 'trending' ? 'Trending' : sortBy === 'top' ? 'Top' : 'New'}</span>
+                <span>
+                  {sortBy === 'trending' ? 'Trending' : sortBy === 'top' ? 'Top' : 'New'}
+                </span>
               </button>
             </div>
 
-            <div className="armory-rail glass-dock relative z-20 hidden min-w-0 flex-wrap items-center gap-x-2 gap-y-2 rounded-[1.25rem] px-2.5 py-2 sm:gap-x-3 sm:px-3 md:flex xl:rounded-full">
-              <div role="group" aria-label="Game mode filter" className="rail-group flex flex-wrap items-center gap-0.5">
+            {/* Desktop Single-Row Editorial Filter Rail */}
+            <div className="relative z-20 hidden min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 py-2 dark:border-[#27272A] dark:bg-[#111114] md:flex">
+              {/* Game Mode Group */}
+              <div
+                role="group"
+                aria-label="Game mode filter"
+                className="flex flex-wrap items-center gap-1 border-r border-[#E4E4E7] pr-2.5 dark:border-[#27272A]"
+              >
                 <button
                   type="button"
                   aria-pressed={modeFilter === 'ALL'}
                   onClick={() => handleModeFilterChange('ALL')}
-                  className="btn-tactical rail-option"
+                  className={`${railBtnBase} ${modeFilter === 'ALL' ? railBtnActive : railBtnIdle}`}
                 >
                   All <span className="sr-only">Modes</span>
                 </button>
@@ -1144,358 +1253,442 @@ export function LoadoutHub({
                     aria-label={GAME_MODE_META[mode].label}
                     title={GAME_MODE_META[mode].label}
                     onClick={() => handleModeFilterChange(mode)}
-                    className="btn-tactical rail-option"
+                    className={`${railBtnBase} ${modeFilter === mode ? railBtnActive : railBtnIdle}`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={GAME_MODE_META[mode].icon} alt="" className="h-4 w-auto shrink-0 object-contain" />
-                    {mode}
+                    <img
+                      src={GAME_MODE_META[mode].icon}
+                      alt=""
+                      className="h-4 w-auto shrink-0 object-contain"
+                    />
+                    <span>{mode}</span>
                   </button>
                 ))}
               </div>
 
+              {/* MP Sub-Mode Group */}
               {modeFilter !== 'BR' && (
-                <div role="group" aria-label="Filter by Multiplayer sub-mode" className="rail-group flex min-w-0 flex-wrap items-center gap-0.5">
+                <div
+                  role="group"
+                  aria-label="Filter by Multiplayer sub-mode"
+                  className="flex min-w-0 flex-wrap items-center gap-1 border-r border-[#E4E4E7] pr-2.5 dark:border-[#27272A]"
+                >
                   <button
                     type="button"
                     aria-pressed={mpSubModeFilter === 'ALL'}
                     onClick={() => handleMpSubModeFilterChange('ALL')}
-                    className="btn-tactical rail-option"
+                    className={`${railBtnBase} ${
+                      mpSubModeFilter === 'ALL' ? railBtnActive : railBtnIdle
+                    }`}
                   >
                     All MP
                   </button>
-                  {MP_SUB_MODES.map((sub) => (
-                    <button
-                      key={sub.value}
-                      type="button"
-                      title={sub.label}
-                      aria-pressed={mpSubModeFilter === sub.value}
-                      onClick={() => handleMpSubModeFilterChange(sub.value)}
-                      className="btn-tactical rail-option"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={sub.icon} alt="" className="h-3.5 w-auto shrink-0 object-contain" />
-                      {sub.shortLabel.replaceAll(' / ', '/')}
-                    </button>
-                  ))}
+                  {MP_SUB_MODES.map((sub) => {
+                    const active = mpSubModeFilter === sub.value;
+                    return (
+                      <button
+                        key={sub.value}
+                        type="button"
+                        title={sub.label}
+                        aria-pressed={active}
+                        onClick={() => handleMpSubModeFilterChange(sub.value)}
+                        className={`${railBtnBase} ${active ? railBtnActive : railBtnIdle}`}
+                      >
+                        <span
+                          className={`inline-flex shrink-0 items-center justify-center rounded px-1 py-0.5 ${
+                            active
+                              ? 'bg-transparent p-0 dark:bg-[#18181B] dark:px-1 dark:py-0.5'
+                              : 'bg-[#18181B] dark:bg-transparent dark:p-0'
+                          }`}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={sub.icon}
+                            alt=""
+                            className="h-3 w-auto shrink-0 object-contain"
+                          />
+                        </span>
+                        <span>{sub.shortLabel.replaceAll(' / ', '/')}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
-              <div className="relative grid w-full min-w-0 grid-cols-2 gap-2 sm:flex sm:w-auto">
-              {/* Searchable All Guns Combobox */}
-              <div ref={gunsDropdownRef} className="flex min-w-0 items-center gap-1 sm:relative">
-                <button
-                  ref={gunsTriggerRef}
-                  type="button"
-                  aria-haspopup="listbox"
-                  aria-expanded={gunsMenuOpen}
-                  aria-controls="all-guns-listbox"
-                  onClick={() => {
-                    setOpenFilter(gunsMenuOpen ? null : 'guns');
-                    setGunSearchQuery('');
-                  }}
-                  className={`btn-tactical flex min-h-11 w-full min-w-0 items-center justify-between gap-1.5 rounded-full border px-2.5 text-xs font-semibold sm:min-h-9 sm:w-auto sm:min-w-32 ${
-                    selectedWeaponSlug
-                      ? 'border-white/45 bg-white/14 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
-                      : gunsMenuOpen
-                        ? 'glass-pill border-white/28 text-[#FAFAFA]'
-                        : 'glass-pill text-[#FAFAFA]'
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <Crosshair className="size-3.5 shrink-0" />
-                    <span className="truncate">
-                      {activeWeaponInfo ? activeWeaponInfo : 'All Guns'}
-                    </span>
-                    {!selectedWeaponSlug && (
-                      <span className="font-mono-num shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.2 text-[10px] text-[#A3A3AD]">
-                        {categoryGunCount}
-                      </span>
-                    )}
-                  </span>
-                  <ChevronDown
-                    className={`size-3.5 shrink-0 text-[#A3A3AD] transition-transform duration-150 ${
-                      gunsMenuOpen ? 'rotate-180 text-[#FAFAFA]' : ''
-                    }`}
-                  />
-                </button>
-
-                {selectedWeaponSlug && (
+              {/* Searchable All Guns Combobox + Category Dropdown */}
+              <div className="relative flex min-w-0 items-center gap-2">
+                <div ref={gunsDropdownRef} className="relative flex min-w-0 items-center gap-1">
                   <button
+                    ref={gunsTriggerRef}
                     type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={gunsMenuOpen}
+                    aria-controls="all-guns-listbox"
                     onClick={() => {
-                      setSelectedWeaponSlug(null);
-                      setOpenFilter(null);
+                      setOpenFilter(gunsMenuOpen ? null : 'guns');
                       setGunSearchQuery('');
-                      gunsTriggerRef.current?.focus();
                     }}
-                    aria-label={`Clear ${activeWeaponInfo ?? 'selected gun'} filter`}
-                    className="btn-tactical glass-pill inline-flex h-11 w-8 shrink-0 items-center justify-center rounded-full text-[#A3A3AD] hover:border-white/45 hover:text-[#FAFAFA] sm:size-8"
+                    className={`btn-tactile flex min-h-9 min-w-36 items-center justify-between gap-2 rounded-lg border px-3 text-xs font-semibold ${
+                      selectedWeaponSlug
+                        ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                        : gunsMenuOpen
+                          ? 'border-[#09090B] bg-[#FFFFFF] text-[#09090B] dark:border-[#FAFAFA] dark:bg-[#18181B] dark:text-[#FAFAFA]'
+                          : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] hover:border-[#A1A1AA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B]'
+                    }`}
                   >
-                    <X className="size-3.5" />
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Crosshair className="size-3.5 shrink-0" />
+                      <span className="truncate">
+                        {activeWeaponInfo ? activeWeaponInfo : 'All Guns'}
+                      </span>
+                      {!selectedWeaponSlug && (
+                        <span className="font-mono-num shrink-0 rounded border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.2 text-[10px] text-[#52525B] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#A1A1AA]">
+                          {categoryGunCount}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronDown
+                      className={`size-3.5 shrink-0 transition-transform duration-150 ${
+                        gunsMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
                   </button>
-                )}
 
-                {gunsMenuOpen && (
-                  <div className="absolute top-full left-0 z-40 mt-1.5 w-full overflow-hidden rounded-2xl border border-white/18 bg-[#08080b]/96 p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_24px_60px_rgba(0,0,0,0.95)] backdrop-blur-2xl sm:w-80">
-                    {/* Search Input inside Popover */}
-                    <div className="relative mb-2">
-                      <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#A3A3AD]" />
-                      <input
-                        ref={gunsSearchInputRef}
-                        type="search"
-                        value={gunSearchQuery}
-                        onChange={(e) => setGunSearchQuery(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && filteredGunOptions.length > 0) {
-                            e.preventDefault();
-                            setSelectedWeaponSlug(filteredGunOptions[0].slug);
+                  {selectedWeaponSlug && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedWeaponSlug(null);
+                        setOpenFilter(null);
+                        setGunSearchQuery('');
+                        gunsTriggerRef.current?.focus();
+                      }}
+                      aria-label={`Clear ${activeWeaponInfo ?? 'selected gun'} filter`}
+                      className="btn-tactile inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] text-[#52525B] hover:border-[#A1A1AA] hover:text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+
+                  {gunsMenuOpen && (
+                    <div className="absolute top-full left-0 z-40 mt-2 w-80 overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-2 shadow-xl dark:border-[#27272A] dark:bg-[#111114]">
+                      <div className="relative mb-2">
+                        <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#71717A] dark:text-[#A1A1AA]" />
+                        <input
+                          ref={gunsSearchInputRef}
+                          type="search"
+                          value={gunSearchQuery}
+                          onChange={(e) => setGunSearchQuery(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && filteredGunOptions.length > 0) {
+                              e.preventDefault();
+                              setSelectedWeaponSlug(filteredGunOptions[0].slug);
+                              setOpenFilter(null);
+                              setGunSearchQuery('');
+                              gunsTriggerRef.current?.focus();
+                            }
+                          }}
+                          placeholder={
+                            categoryFilter === 'ALL'
+                              ? 'Search all guns (Signal 50, USS 9...)'
+                              : `Search ${categoryFilter} guns`
+                          }
+                          aria-label="Search all guns"
+                          className="armory-search min-h-9 w-full rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] py-1.5 pr-8 pl-8 text-sm text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:bg-[#FFFFFF] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA]"
+                        />
+                        {gunSearchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGunSearchQuery('');
+                              gunsSearchInputRef.current?.focus();
+                            }}
+                            aria-label="Clear gun search"
+                            className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-[#52525B] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div
+                        id="all-guns-listbox"
+                        role="listbox"
+                        aria-label="Filter by weapon"
+                        className="mono-scroll max-h-[min(320px,45dvh)] space-y-1 overflow-y-auto pr-0.5"
+                      >
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={selectedWeaponSlug === null}
+                          onClick={() => {
+                            setSelectedWeaponSlug(null);
                             setOpenFilter(null);
                             setGunSearchQuery('');
                             gunsTriggerRef.current?.focus();
-                          }
-                        }}
-                        placeholder={categoryFilter === 'ALL' ? 'Search all guns (Signal 50, USS 9...)' : `Search ${categoryFilter} guns`}
-                        aria-label="Search all guns"
-                        className="armory-search glass-input w-full rounded-xl py-2 pr-8 pl-8 text-base placeholder:text-[#8E8E98] sm:text-sm"
-                      />
-                      {gunSearchQuery && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setGunSearchQuery('');
-                            gunsSearchInputRef.current?.focus();
                           }}
-                          aria-label="Clear gun search"
-                          className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-[#A3A3AD] hover:text-[#FAFAFA]"
-                        >
-                          <X className="size-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Scrollable Listbox of All Guns */}
-                    <div
-                      id="all-guns-listbox"
-                      role="listbox"
-                      aria-label="Filter by weapon"
-                      className="max-h-[min(320px,45dvh)] space-y-1 overflow-y-auto pr-0.5"
-                    >
-                      {/* All Guns Reset Option */}
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={selectedWeaponSlug === null}
-                        onClick={() => {
-                          setSelectedWeaponSlug(null);
-                          setOpenFilter(null);
-                          setGunSearchQuery('');
-                          gunsTriggerRef.current?.focus();
-                        }}
-                        className={`btn-tactical flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left text-xs ${
-                          selectedWeaponSlug === null
-                            ? 'border-white/45 bg-white/14 text-white'
-                            : 'border-transparent text-[#FAFAFA] hover:border-white/12 hover:bg-white/[0.06]'
-                        }`}
-                      >
-                        <span className="flex min-w-0 items-center gap-2 font-semibold">
-                          <Crosshair className="size-3.5 shrink-0" />
-                          <span>All Guns ({categoryGunCount})</span>
-                        </span>
-                        <span className="font-mono-num flex shrink-0 items-center gap-1.5 text-[10px] text-[#A3A3AD]">
-                          <span>
-                            {categoryBuildCount} {categoryBuildCount === 1 ? 'build' : 'builds'}
-                          </span>
-                          {selectedWeaponSlug === null && (
-                            <Check className="size-3.5 text-white" />
-                          )}
-                        </span>
-                      </button>
-
-                      {filteredGunOptions.length === 0 ? (
-                        <div className="px-3 py-6 text-center text-pretty text-xs text-[#A3A3AD]">
-                          {gunSearchQuery.trim() ? (
-                            <>No guns match &ldquo;{gunSearchQuery.trim()}&rdquo;.</>
-                          ) : (
-                            'No guns in this category.'
-                          )}
-                        </div>
-                      ) : (
-                        filteredGunOptions.map((w) => {
-                          const isSelected = selectedWeaponSlug === w.slug;
-                          const count = buildCountBySlug.get(w.slug) ?? 0;
-                          const tierForMode =
-                            modeFilter === 'BR'
-                              ? w.brTier
-                              : modeFilter === 'MP'
-                                ? w.mpTier
-                                : w.mpTier === 'S' || w.brTier === 'S'
-                                  ? 'S'
-                                  : w.mpTier !== 'OFF'
-                                    ? w.mpTier
-                                    : w.brTier;
-
-                          return (
-                            <button
-                              key={w.slug}
-                              type="button"
-                              role="option"
-                              aria-selected={isSelected}
-                              onClick={() => {
-                                setSelectedWeaponSlug(w.slug);
-                                setOpenFilter(null);
-                                setGunSearchQuery('');
-                                gunsTriggerRef.current?.focus();
-                              }}
-                              className={`btn-tactical flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left ${
-                                isSelected
-                                  ? 'border-white/50 bg-white/15 text-[#FAFAFA]'
-                                  : 'border-transparent text-[#FAFAFA] hover:border-white/12 hover:bg-white/[0.06]'
-                              }`}
-                            >
-                              <span className="flex min-w-0 items-center gap-1.5">
-                                <span className="truncate text-xs font-semibold text-[#FAFAFA]">
-                                  {w.name}
-                                </span>
-                                {w.slug === 'signal-50' && (
-                                  <span className="font-mono-num shrink-0 rounded border border-white/50 bg-white/18 px-1 py-0.2 text-[9px] font-bold text-white uppercase">
-                                    NEW
-                                  </span>
-                                )}
-                                <span className="font-mono-num shrink-0 rounded border border-white/10 bg-white/[0.045] px-1.5 py-0.2 text-[9px] font-medium text-[#A3A3AD] uppercase">
-                                  {w.weaponClass}
-                                </span>
-                                {tierForMode === 'S' && (
-                                  <span className="font-mono-num shrink-0 rounded border border-white/40 bg-white/14 px-1 py-0.2 text-[9px] font-bold text-white">
-                                    S
-                                  </span>
-                                )}
-                              </span>
-
-                              <span className="font-mono-num flex shrink-0 items-center gap-1.5 text-[10px]">
-                                <span
-                                  className={
-                                    count > 0 ? 'font-semibold text-white' : 'text-[#8E8E98]'
-                                  }
-                                >
-                                  {count > 0
-                                    ? `${count} ${count === 1 ? 'build' : 'builds'}`
-                                    : '0'}
-                                </span>
-                                {isSelected && <Check className="size-3.5 text-white" />}
-                              </span>
-                            </button>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div ref={categoryDropdownRef} className="flex min-w-0 items-center gap-1 sm:relative">
-                <button
-                  ref={categoryTriggerRef}
-                  type="button"
-                  aria-expanded={categoryMenuOpen}
-                  aria-controls={categoryMenuOpen ? 'category-options' : undefined}
-                  onClick={() => {
-                    setOpenFilter(categoryMenuOpen ? null : 'categories');
-                    setGunSearchQuery('');
-                  }}
-                  className={`btn-tactical flex min-h-11 w-full min-w-0 items-center justify-between gap-1.5 rounded-full border px-2.5 text-xs font-semibold sm:min-h-9 sm:w-auto sm:min-w-33 ${
-                    categoryFilter !== 'ALL'
-                      ? 'border-white/45 bg-white/14 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
-                      : 'glass-pill text-[#FAFAFA]'
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <Layers className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span className="truncate">
-                      {categoryFilter === 'ALL' ? 'All Categories' : categoryFilter}
-                    </span>
-                  </span>
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={`size-3.5 shrink-0 text-[#A3A3AD] transition-transform duration-150 motion-reduce:transition-none ${
-                      categoryMenuOpen ? 'rotate-180 text-[#FAFAFA]' : ''
-                    }`}
-                  />
-                </button>
-                {categoryFilter !== 'ALL' && (
-                  <button
-                    type="button"
-                    onClick={() => handleCategoryFilterChange('ALL')}
-                    aria-label={`Clear ${categoryFilter} category filter`}
-                    className="btn-tactical glass-pill inline-flex h-11 w-8 shrink-0 items-center justify-center rounded-full text-[#A3A3AD] hover:text-[#FAFAFA] sm:size-8"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                )}
-                {categoryMenuOpen && (
-                  <div
-                    id="category-options"
-                    role="group"
-                    aria-label="Filter by gun category"
-                    className="absolute top-full left-0 z-40 mt-1.5 max-h-[48dvh] w-full space-y-0.5 overflow-y-auto rounded-2xl border border-white/18 bg-[#08080b]/96 p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_24px_60px_rgba(0,0,0,0.95)] backdrop-blur-2xl sm:right-0 sm:left-auto sm:w-64"
-                  >
-                    {(['ALL', ...WEAPON_CLASSES] as const).map((category) => {
-                      const selected = categoryFilter === category;
-                      const guns = gunCountByCategory.get(category) ?? 0;
-                      const builds = buildCountByCategory.get(category) ?? 0;
-                      return (
-                        <button
-                          key={category}
-                          ref={selected ? selectedCategoryOptionRef : undefined}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => handleCategoryFilterChange(category)}
-                          className={`btn-tactical flex min-h-11 w-full items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white sm:min-h-8 ${
-                            selected
-                              ? 'border-white/45 bg-white/14 text-white'
-                              : 'border-transparent text-[#FAFAFA] hover:border-white/12 hover:bg-white/[0.06]'
+                          className={`btn-tactile flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs ${
+                            selectedWeaponSlug === null
+                              ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                              : 'border-transparent text-[#09090B] hover:bg-[#F4F4F5] dark:text-[#FAFAFA] dark:hover:bg-[#18181B]'
                           }`}
                         >
-                          <span className="min-w-0 flex-1 font-semibold">
-                            {category === 'ALL' ? 'All Categories' : category}
+                          <span className="flex min-w-0 items-center gap-2 font-semibold">
+                            <Crosshair className="size-3.5 shrink-0" />
+                            <span>All Guns ({categoryGunCount})</span>
                           </span>
-                          <span className="font-mono-num shrink-0 text-[10px] text-[#A3A3AD] tabular-nums">
-                            {guns} {guns === 1 ? 'gun' : 'guns'} · {builds} {builds === 1 ? 'build' : 'builds'}
+                          <span
+                            className={`font-mono-num flex shrink-0 items-center gap-1.5 text-[10px] ${
+                              selectedWeaponSlug === null
+                                ? 'text-white/80 dark:text-[#09090B]/75'
+                                : 'text-[#52525B] dark:text-[#A1A1AA]'
+                            }`}
+                          >
+                            <span>
+                              {categoryBuildCount} {categoryBuildCount === 1 ? 'build' : 'builds'}
+                            </span>
+                            {selectedWeaponSlug === null && <Check className="size-3.5" />}
                           </span>
-                          <Check className={`size-3.5 shrink-0 ${selected ? '' : 'invisible'}`} aria-hidden="true" />
                         </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
 
-              </div>
+                        {filteredGunOptions.length === 0 ? (
+                          <div className="px-3 py-6 text-center text-pretty text-xs text-[#52525B] dark:text-[#A1A1AA]">
+                            {gunSearchQuery.trim() ? (
+                              <>No guns match &ldquo;{gunSearchQuery.trim()}&rdquo;.</>
+                            ) : (
+                              'No guns in this category.'
+                            )}
+                          </div>
+                        ) : (
+                          filteredGunOptions.map((w) => {
+                            const isSelected = selectedWeaponSlug === w.slug;
+                            const count = buildCountBySlug.get(w.slug) ?? 0;
+                            const tierForMode =
+                              modeFilter === 'BR'
+                                ? w.brTier
+                                : modeFilter === 'MP'
+                                  ? w.mpTier
+                                  : w.mpTier === 'S' || w.brTier === 'S'
+                                    ? 'S'
+                                    : w.mpTier !== 'OFF'
+                                      ? w.mpTier
+                                      : w.brTier;
 
-              <div role="group" aria-label="Sort loadouts" className="glass-recess inline-flex flex-wrap rounded-full p-0.5 xl:ml-auto">
-                {([
-                  { id: 'trending', label: 'Trending', short: 'Trending' },
-                  { id: 'top', label: 'Top Rated', short: 'Top' },
-                  { id: 'newest', label: 'Newest', short: 'New' },
-                ] as const).map((option) => (
+                            return (
+                              <button
+                                key={w.slug}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                onClick={() => {
+                                  setSelectedWeaponSlug(w.slug);
+                                  setOpenFilter(null);
+                                  setGunSearchQuery('');
+                                  gunsTriggerRef.current?.focus();
+                                }}
+                                className={`btn-tactile flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left ${
+                                  isSelected
+                                    ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                                    : 'border-transparent text-[#09090B] hover:bg-[#F4F4F5] dark:text-[#FAFAFA] dark:hover:bg-[#18181B]'
+                                }`}
+                              >
+                                <span className="flex min-w-0 items-center gap-1.5">
+                                  <span className="truncate text-xs font-semibold">{w.name}</span>
+                                  {w.slug === 'signal-50' && (
+                                    <span
+                                      className={`font-mono-num shrink-0 rounded px-1 py-0.2 text-[9px] font-bold uppercase ${
+                                        isSelected
+                                          ? 'bg-white text-[#09090B] dark:bg-[#09090B] dark:text-[#FAFAFA]'
+                                          : 'bg-[#09090B] text-white dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                                      }`}
+                                    >
+                                      NEW
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`font-mono-num shrink-0 rounded border px-1.5 py-0.2 text-[9px] font-medium uppercase ${
+                                      isSelected
+                                        ? 'border-white/25 bg-white/10 text-white dark:border-black/20 dark:bg-black/10 dark:text-[#09090B]'
+                                        : 'border-[#E4E4E7] bg-[#FAFAFA] text-[#52525B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]'
+                                    }`}
+                                  >
+                                    {w.weaponClass}
+                                  </span>
+                                  {tierForMode === 'S' && (
+                                    <span
+                                      className={`font-mono-num shrink-0 rounded border px-1 py-0.2 text-[9px] font-bold ${
+                                        isSelected
+                                          ? 'border-white/40 text-white dark:border-black/30 dark:text-[#09090B]'
+                                          : 'border-[#09090B] text-[#09090B] dark:border-[#FAFAFA] dark:text-[#FAFAFA]'
+                                      }`}
+                                    >
+                                      S
+                                    </span>
+                                  )}
+                                </span>
+
+                                <span className="font-mono-num flex shrink-0 items-center gap-1.5 text-[10px]">
+                                  <span
+                                    className={
+                                      isSelected
+                                        ? 'font-semibold'
+                                        : count > 0
+                                          ? 'font-semibold text-[#09090B] dark:text-[#FAFAFA]'
+                                          : 'text-[#71717A] dark:text-[#A1A1AA]'
+                                    }
+                                  >
+                                    {count > 0
+                                      ? `${count} ${count === 1 ? 'build' : 'builds'}`
+                                      : '0'}
+                                  </span>
+                                  {isSelected && <Check className="size-3.5" />}
+                                </span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Category Dropdown */}
+                <div ref={categoryDropdownRef} className="relative flex min-w-0 items-center gap-1">
                   <button
-                    key={option.id}
+                    ref={categoryTriggerRef}
                     type="button"
-                    aria-label={option.label}
-                    aria-pressed={sortBy === option.id}
-                    onClick={() => setSortBy(option.id)}
-                    className="btn-tactical rail-option"
+                    aria-expanded={categoryMenuOpen}
+                    aria-controls={categoryMenuOpen ? 'category-options' : undefined}
+                    onClick={() => {
+                      setOpenFilter(categoryMenuOpen ? null : 'categories');
+                      setGunSearchQuery('');
+                    }}
+                    className={`btn-tactile flex min-h-9 min-w-36 items-center justify-between gap-2 rounded-lg border px-3 text-xs font-semibold ${
+                      categoryFilter !== 'ALL'
+                        ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                        : categoryMenuOpen
+                          ? 'border-[#09090B] bg-[#FFFFFF] text-[#09090B] dark:border-[#FAFAFA] dark:bg-[#18181B] dark:text-[#FAFAFA]'
+                          : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] hover:border-[#A1A1AA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B]'
+                    }`}
                   >
-                    {option.short}
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Layers className="size-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        {categoryFilter === 'ALL' ? 'All Categories' : categoryFilter}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${
+                        categoryMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
                   </button>
-                ))}
+
+                  {categoryFilter !== 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => handleCategoryFilterChange('ALL')}
+                      aria-label={`Clear ${categoryFilter} category filter`}
+                      className="btn-tactile inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] text-[#52525B] hover:border-[#A1A1AA] hover:text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+
+                  {categoryMenuOpen && (
+                    <div
+                      id="category-options"
+                      role="group"
+                      aria-label="Filter by gun category"
+                      className="mono-scroll absolute top-full right-0 z-40 mt-2 max-h-[48dvh] w-64 space-y-0.5 overflow-y-auto rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-2 shadow-xl dark:border-[#27272A] dark:bg-[#111114]"
+                    >
+                      {(['ALL', ...WEAPON_CLASSES] as const).map((category) => {
+                        const selected = categoryFilter === category;
+                        const guns = gunCountByCategory.get(category) ?? 0;
+                        const builds = buildCountByCategory.get(category) ?? 0;
+                        return (
+                          <button
+                            key={category}
+                            ref={selected ? selectedCategoryOptionRef : undefined}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => handleCategoryFilterChange(category)}
+                            className={`btn-tactile flex min-h-9 w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs ${
+                              selected
+                                ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                                : 'border-transparent text-[#09090B] hover:bg-[#F4F4F5] dark:text-[#FAFAFA] dark:hover:bg-[#18181B]'
+                            }`}
+                          >
+                            <span className="min-w-0 flex-1 font-semibold">
+                              {category === 'ALL' ? 'All Categories' : category}
+                            </span>
+                            <span
+                              className={`font-mono-num shrink-0 text-[10px] tabular-nums ${
+                                selected
+                                  ? 'text-white/80 dark:text-[#09090B]/75'
+                                  : 'text-[#52525B] dark:text-[#A1A1AA]'
+                              }`}
+                            >
+                              {guns}g · {builds}b
+                            </span>
+                            <Check
+                              className={`size-3.5 shrink-0 ${selected ? '' : 'invisible'}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Sort Segmented Control */}
+              <div
+                role="group"
+                aria-label="Sort loadouts"
+                className="inline-flex rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] p-0.5 dark:border-[#27272A] dark:bg-[#18181B] xl:ml-auto"
+              >
+                {(
+                  [
+                    { id: 'trending', label: 'Trending', short: 'Trending' },
+                    { id: 'top', label: 'Top Rated', short: 'Top' },
+                    { id: 'newest', label: 'Newest', short: 'New' },
+                  ] as const
+                ).map((option) => {
+                  const active = sortBy === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-label={option.label}
+                      aria-pressed={active}
+                      onClick={() => setSortBy(option.id)}
+                      className={`btn-tactile inline-flex min-h-8 items-center rounded-md px-2.5 text-xs font-semibold ${
+                        active
+                          ? 'bg-[#09090B] text-white dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                          : 'text-[#52525B] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]'
+                      }`}
+                    >
+                      {option.short}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            {/* Section Heading & Active Filter Reset */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 sm:gap-x-3">
-                <h1 className="font-display text-xl leading-tight font-bold tracking-tight md:text-2xl">Armory</h1>
+                <h1 className="font-display text-2xl leading-tight font-bold tracking-tight text-[#09090B] dark:text-[#FAFAFA] md:text-3xl">
+                  Armory
+                </h1>
                 {!loading && !showStandaloneNetworkError && (
-                  <span role="status" className="font-mono-num text-xs text-white/55">
+                  <span
+                    role="status"
+                    className="font-mono-num text-xs font-medium text-[#52525B] dark:text-[#A1A1AA]"
+                  >
                     {filteredLoadouts.length} {filteredLoadouts.length === 1 ? 'build' : 'builds'}
                   </span>
                 )}
@@ -1504,10 +1697,10 @@ export function LoadoutHub({
                 <button
                   type="button"
                   onClick={resetAllFilters}
-                  className="btn-tactical glass-pill inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
+                  className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA] dark:hover:border-[#52525B]"
                 >
                   <RotateCcw className="size-3.5" />
-                  Reset Filters
+                  <span>Reset Filters</span>
                 </button>
               )}
             </div>
@@ -1522,36 +1715,36 @@ export function LoadoutHub({
             ) : showStandaloneNetworkError ? (
               <div
                 role="alert"
-                className="glass-panel flex flex-col items-center justify-center rounded-2xl border-[#F87171]/35 bg-[#F87171]/[0.06] px-6 py-14 text-center"
+                className="flex flex-col items-center justify-center rounded-2xl border border-rose-300 bg-rose-50 px-6 py-14 text-center dark:border-rose-500/40 dark:bg-rose-950/40"
               >
-                <div className="flex size-12 items-center justify-center rounded-2xl border border-[#F87171]/40 bg-[#F87171]/14 text-[#F87171]">
+                <div className="flex size-12 items-center justify-center rounded-xl border border-rose-300 bg-[#FFFFFF] text-rose-700 dark:border-rose-500/45 dark:bg-[#111114] dark:text-rose-400">
                   <AlertTriangle className="size-6" />
                 </div>
-                <h2 className="font-display mt-3.5 text-balance text-lg font-bold tracking-tight text-[#FAFAFA] uppercase">
+                <h2 className="font-display mt-3.5 text-balance text-lg font-bold tracking-tight text-rose-900 uppercase dark:text-rose-100">
                   Unable to Load Community Builds
                 </h2>
-                <p className="mt-1 max-w-md text-pretty text-xs leading-relaxed text-[#A3A3AD]">
+                <p className="mt-1 max-w-md text-pretty text-xs leading-relaxed text-rose-800 dark:text-rose-200">
                   {fetchError}
                 </p>
                 <button
                   type="button"
                   onClick={() => void fetchLoadouts(true)}
                   disabled={refreshing}
-                  className="btn-tactical mt-5 inline-flex items-center gap-1.5 rounded-xl border border-[#F87171]/50 bg-[#F87171]/18 px-4 py-2 text-xs font-semibold text-[#FAFAFA] hover:bg-[#F87171]/28 disabled:opacity-50"
+                  className="btn-tactile mt-5 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[#09090B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#27272A] disabled:opacity-50 dark:bg-[#FAFAFA] dark:text-[#09090B]"
                 >
                   <RefreshCw className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                  Retry Connection
+                  <span>Retry Connection</span>
                 </button>
               </div>
             ) : filteredLoadouts.length === 0 ? (
-              <div className="glass-panel flex flex-col items-center justify-center rounded-2xl border-dashed border-white/18 px-6 py-14 text-center">
-                <div className="flex size-12 items-center justify-center rounded-2xl border border-white/35 bg-white/12 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]">
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#D4D4D8] bg-[#FAFAFA] px-6 py-14 text-center dark:border-[#3F3F46] dark:bg-[#111114]">
+                <div className="flex size-12 items-center justify-center rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
                   <Crosshair className="size-6" />
                 </div>
-                <h2 className="font-display mt-3.5 text-balance text-lg font-bold tracking-tight text-[#FAFAFA] uppercase">
+                <h2 className="font-display mt-3.5 text-balance text-lg font-bold tracking-tight text-[#09090B] uppercase dark:text-[#FAFAFA]">
                   No Matching Loadouts Found
                 </h2>
-                <p className="mt-1 max-w-md text-pretty text-xs leading-relaxed text-[#A3A3AD]">
+                <p className="mt-1 max-w-md text-pretty text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
                   {hasActiveFilters
                     ? 'No community builds match your current search or mode filters.'
                     : 'Upload a Gunsmith screenshot to publish the first build.'}
@@ -1561,25 +1754,25 @@ export function LoadoutHub({
                     <button
                       type="button"
                       onClick={resetAllFilters}
-                      className="btn-tactical font-display inline-flex items-center gap-1.5 rounded-xl glass-primary px-4 py-2 text-xs font-bold tracking-wider uppercase"
+                      className="btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[#09090B] px-4 text-xs font-semibold text-white hover:bg-[#27272A] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
                     >
                       <RotateCcw className="size-3.5" />
-                      Clear Filters
+                      <span>Clear Filters</span>
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => setUploadOpen(true)}
-                      className="btn-tactical font-display inline-flex items-center gap-1.5 rounded-xl glass-primary px-4 py-2 text-xs font-bold tracking-wider uppercase"
+                      className="btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[#09090B] px-4 text-xs font-semibold text-white hover:bg-[#27272A] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
                     >
                       <Plus className="size-3.5 stroke-[2.5]" />
-                      Upload Loadout
+                      <span>Upload Loadout</span>
                     </button>
                   )}
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-2">
                 {filteredLoadouts.map((loadout) => renderCard(loadout))}
               </div>
             )}
@@ -1593,10 +1786,13 @@ export function LoadoutHub({
         )}
       </main>
 
-      {/* Thumb-Friendly Floating Liquid Glass Bottom Dock (< md only) */}
+      {/* Solid Thumb-Reachable Mobile Bottom Dock (< md only) */}
       <div className="safe-bottom-dock pointer-events-none fixed inset-x-4 z-30 md:hidden">
-        <div className="glass-bottom-dock pointer-events-auto mx-auto flex max-w-sm items-center gap-2 rounded-full p-1.5">
-          <nav aria-label="Mobile views" className="glass-recess flex min-w-0 flex-1 items-center rounded-full p-0.5">
+        <div className="pointer-events-auto mx-auto flex max-w-sm items-center gap-2 rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] p-1.5 shadow-xl dark:border-[#27272A] dark:bg-[#111114]">
+          <nav
+            aria-label="Mobile views"
+            className="flex min-w-0 flex-1 items-center rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-0.5 dark:border-[#27272A] dark:bg-[#18181B]"
+          >
             <button
               type="button"
               onClick={() => {
@@ -1604,12 +1800,14 @@ export function LoadoutHub({
                 setActiveTab('loadouts');
               }}
               aria-current={activeTab === 'loadouts' ? 'page' : undefined}
-              className={`btn-tactical inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold ${
-                activeTab === 'loadouts' ? 'glass-primary font-bold' : 'text-white/70'
+              className={`btn-tactile inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold ${
+                activeTab === 'loadouts'
+                  ? 'bg-[#09090B] text-white dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                  : 'text-[#52525B] dark:text-[#A1A1AA]'
               }`}
             >
               <Crosshair className="size-3.5 shrink-0" />
-              Armory
+              <span>Armory</span>
             </button>
             <button
               type="button"
@@ -1619,30 +1817,32 @@ export function LoadoutHub({
                 setActiveTab('meta');
               }}
               aria-current={activeTab === 'meta' ? 'page' : undefined}
-              className={`btn-tactical inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold ${
-                activeTab === 'meta' ? 'glass-primary font-bold' : 'text-white/70'
+              className={`btn-tactile inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold ${
+                activeTab === 'meta'
+                  ? 'bg-[#09090B] text-white dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                  : 'text-[#52525B] dark:text-[#A1A1AA]'
               }`}
             >
               <Trophy className="size-3.5 shrink-0" />
-              Meta
+              <span>Meta</span>
             </button>
           </nav>
 
           <button
             type="button"
             onClick={() => setUploadOpen(true)}
-            className="btn-tactical glass-primary inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-xs font-bold"
+            className="btn-tactile inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#09090B] px-4 text-xs font-semibold text-white hover:bg-[#27272A] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
           >
             <Plus className="size-4 stroke-[2.5]" />
-            Upload
+            <span>Upload</span>
           </button>
         </div>
       </div>
 
-      {/* Native Liquid Glass Mobile Filter Bottom Sheet (< md only) */}
+      {/* Solid Flat Mobile Filter Bottom Sheet (< md only) */}
       {mobileFiltersOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end bg-black/78 backdrop-blur-md md:hidden"
+          className="fixed inset-0 z-50 flex items-end bg-black/65 md:hidden"
           role="dialog"
           aria-modal="true"
           aria-labelledby="mobile-filters-title"
@@ -1653,17 +1853,23 @@ export function LoadoutHub({
           <div
             ref={mobileFiltersRef}
             tabIndex={-1}
-            className="sheet-panel glass-modal relative flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-3xl border-b-0 focus:outline-none"
+            className="sheet-panel relative flex max-h-[84dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-b-0 border-[#E4E4E7] bg-[#FFFFFF] shadow-2xl focus:outline-none dark:border-[#27272A] dark:bg-[#111114]"
           >
-            <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-white/25" />
+            <div
+              aria-hidden="true"
+              className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#D4D4D8] dark:bg-[#3F3F46]"
+            />
 
-            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+            <div className="flex items-center justify-between gap-3 border-b border-[#E4E4E7] px-4 py-3 dark:border-[#27272A]">
               <div className="flex items-center gap-2">
-                <h2 id="mobile-filters-title" className="font-display text-lg font-bold tracking-tight">
+                <h2
+                  id="mobile-filters-title"
+                  className="font-display text-lg font-bold tracking-tight text-[#09090B] dark:text-[#FAFAFA]"
+                >
                   Filters
                 </h2>
                 {activeFilterCount > 0 && (
-                  <span className="font-mono-num rounded-full bg-white/14 px-2 py-0.5 text-[11px] font-semibold text-white">
+                  <span className="font-mono-num rounded-md bg-[#09090B] px-2 py-0.5 text-[11px] font-semibold text-white dark:bg-[#FAFAFA] dark:text-[#09090B]">
                     {activeFilterCount} active
                   </span>
                 )}
@@ -1672,7 +1878,7 @@ export function LoadoutHub({
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
                 aria-label="Close filters"
-                className="btn-tactical glass-pill inline-flex size-10 items-center justify-center rounded-full text-white/75"
+                className="btn-tactile inline-flex size-10 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] text-[#52525B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]"
               >
                 <X className="size-4" />
               </button>
@@ -1681,24 +1887,26 @@ export function LoadoutHub({
             <div className="sheet-scroll flex-1 space-y-5 overflow-y-auto px-4 py-4">
               {/* Sort */}
               <div className="space-y-2">
-                <span className="font-mono-num block text-[11px] font-semibold tracking-wider text-white/60 uppercase">
+                <span className="font-mono-num block text-[11px] font-semibold tracking-wider text-[#52525B] uppercase dark:text-[#A1A1AA]">
                   Sort By
                 </span>
                 <div role="group" aria-label="Sort loadouts" className="grid grid-cols-3 gap-2">
-                  {([
-                    { id: 'trending', label: 'Trending' },
-                    { id: 'top', label: 'Top Rated' },
-                    { id: 'newest', label: 'Newest' },
-                  ] as const).map((option) => (
+                  {(
+                    [
+                      { id: 'trending', label: 'Trending' },
+                      { id: 'top', label: 'Top Rated' },
+                      { id: 'newest', label: 'Newest' },
+                    ] as const
+                  ).map((option) => (
                     <button
                       key={option.id}
                       type="button"
                       aria-pressed={sortBy === option.id}
                       onClick={() => setSortBy(option.id)}
-                      className={`btn-tactical flex min-h-11 items-center justify-center rounded-2xl border px-3 text-xs font-semibold ${
+                      className={`btn-tactile flex min-h-11 items-center justify-center rounded-lg border px-3 text-xs font-semibold ${
                         sortBy === option.id
-                          ? 'border-white bg-white text-black font-bold'
-                          : 'glass-pill text-white/80'
+                          ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                          : 'border-[#E4E4E7] bg-[#FAFAFA] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]'
                       }`}
                     >
                       {option.label}
@@ -1709,7 +1917,7 @@ export function LoadoutHub({
 
               {/* Game Mode */}
               <div className="space-y-2">
-                <span className="font-mono-num block text-[11px] font-semibold tracking-wider text-white/60 uppercase">
+                <span className="font-mono-num block text-[11px] font-semibold tracking-wider text-[#52525B] uppercase dark:text-[#A1A1AA]">
                   Game Mode
                 </span>
                 <div role="group" aria-label="Filter by game mode" className="grid grid-cols-3 gap-2">
@@ -1717,10 +1925,10 @@ export function LoadoutHub({
                     type="button"
                     aria-pressed={modeFilter === 'ALL'}
                     onClick={() => handleModeFilterChange('ALL')}
-                    className={`btn-tactical flex min-h-11 items-center justify-center rounded-2xl border px-3 text-xs font-semibold ${
+                    className={`btn-tactile flex min-h-11 items-center justify-center rounded-lg border px-3 text-xs font-semibold ${
                       modeFilter === 'ALL'
-                        ? 'border-white bg-white text-black font-bold'
-                        : 'glass-pill text-white/80'
+                        ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                        : 'border-[#E4E4E7] bg-[#FAFAFA] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]'
                     }`}
                   >
                     All Modes
@@ -1731,15 +1939,19 @@ export function LoadoutHub({
                       type="button"
                       aria-pressed={modeFilter === mode}
                       onClick={() => handleModeFilterChange(mode)}
-                      className={`btn-tactical flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border px-3 text-xs font-semibold ${
+                      className={`btn-tactile flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
                         modeFilter === mode
-                          ? 'border-white bg-white text-black font-bold'
-                          : 'glass-pill text-white/80'
+                          ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                          : 'border-[#E4E4E7] bg-[#FAFAFA] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]'
                       }`}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={GAME_MODE_META[mode].icon} alt="" className="h-4 w-auto shrink-0 object-contain" />
-                      {mode}
+                      <img
+                        src={GAME_MODE_META[mode].icon}
+                        alt=""
+                        className="h-4 w-auto shrink-0 object-contain"
+                      />
+                      <span>{mode}</span>
                     </button>
                   ))}
                 </div>
@@ -1748,54 +1960,73 @@ export function LoadoutHub({
               {/* MP Sub-Mode */}
               {modeFilter !== 'BR' && (
                 <div className="space-y-2">
-                  <span className="font-mono-num block text-[11px] font-semibold tracking-wider text-white/60 uppercase">
+                  <span className="font-mono-num block text-[11px] font-semibold tracking-wider text-[#52525B] uppercase dark:text-[#A1A1AA]">
                     MP Mode
                   </span>
-                  <div role="group" aria-label="Filter by Multiplayer sub-mode" className="grid grid-cols-2 gap-2">
+                  <div
+                    role="group"
+                    aria-label="Filter by Multiplayer sub-mode"
+                    className="grid grid-cols-2 gap-2"
+                  >
                     <button
                       type="button"
                       aria-pressed={mpSubModeFilter === 'ALL'}
                       onClick={() => handleMpSubModeFilterChange('ALL')}
-                      className={`btn-tactical flex min-h-11 items-center justify-center rounded-2xl border px-3 text-xs font-semibold ${
+                      className={`btn-tactile flex min-h-11 items-center justify-center rounded-lg border px-3 text-xs font-semibold ${
                         mpSubModeFilter === 'ALL'
-                          ? 'border-white bg-white text-black font-bold'
-                          : 'glass-pill text-white/80'
+                          ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                          : 'border-[#E4E4E7] bg-[#FAFAFA] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]'
                       }`}
                     >
                       All MP Modes
                     </button>
-                    {MP_SUB_MODES.map((sub) => (
-                      <button
-                        key={sub.value}
-                        type="button"
-                        aria-pressed={mpSubModeFilter === sub.value}
-                        onClick={() => handleMpSubModeFilterChange(sub.value)}
-                        className={`btn-tactical flex min-h-11 items-center justify-center gap-2 rounded-2xl border px-3 text-xs font-semibold ${
-                          mpSubModeFilter === sub.value
-                            ? 'border-white bg-white text-black font-bold'
-                            : 'glass-pill text-white/80'
-                        }`}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={sub.icon} alt="" className="h-3.5 w-auto shrink-0 object-contain" />
-                        <span className="truncate">{sub.shortLabel.replaceAll(' / ', '/')}</span>
-                      </button>
-                    ))}
+                    {MP_SUB_MODES.map((sub) => {
+                      const active = mpSubModeFilter === sub.value;
+                      return (
+                        <button
+                          key={sub.value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleMpSubModeFilterChange(sub.value)}
+                          className={`btn-tactile flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold ${
+                            active
+                              ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                              : 'border-[#E4E4E7] bg-[#FAFAFA] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]'
+                          }`}
+                        >
+                          <span
+                            className={`inline-flex shrink-0 items-center justify-center rounded px-1 py-0.5 ${
+                              active
+                                ? 'bg-transparent p-0 dark:bg-[#18181B] dark:px-1 dark:py-0.5'
+                                : 'bg-[#18181B] dark:bg-transparent dark:p-0'
+                            }`}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={sub.icon}
+                              alt=""
+                              className="h-3.5 w-auto shrink-0 object-contain"
+                            />
+                          </span>
+                          <span className="truncate">{sub.shortLabel.replaceAll(' / ', '/')}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
               {/* Searchable All Guns (129) */}
-              <div ref={mobileGunsSectionRef} className="space-y-2 scroll-mt-3">
+              <div ref={mobileGunsSectionRef} className="scroll-mt-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-num text-[11px] font-semibold tracking-wider text-white/60 uppercase">
+                  <span className="font-mono-num text-[11px] font-semibold tracking-wider text-[#52525B] uppercase dark:text-[#A1A1AA]">
                     All Guns ({categoryGunCount})
                   </span>
                   {selectedWeaponSlug && (
                     <button
                       type="button"
                       onClick={() => setSelectedWeaponSlug(null)}
-                      className="text-xs font-semibold text-white/70 underline underline-offset-2"
+                      className="text-xs font-semibold text-[#09090B] underline underline-offset-2 dark:text-[#FAFAFA]"
                     >
                       Clear gun
                     </button>
@@ -1803,7 +2034,7 @@ export function LoadoutHub({
                 </div>
 
                 <div className="relative">
-                  <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#A3A3AD]" />
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#71717A] dark:text-[#A1A1AA]" />
                   <input
                     ref={mobileGunSearchInputRef}
                     type="search"
@@ -1818,7 +2049,7 @@ export function LoadoutHub({
                         : `Search ${categoryFilter} guns`
                     }
                     aria-label="Search all guns"
-                    className="armory-search glass-input min-h-11 w-full rounded-2xl pr-10 pl-10 text-base placeholder:text-[#8E8E98]"
+                    className="armory-search min-h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] pr-10 pl-10 text-base text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:bg-[#FFFFFF] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA]"
                   />
                   {gunSearchQuery && (
                     <button
@@ -1828,7 +2059,7 @@ export function LoadoutHub({
                         mobileGunSearchInputRef.current?.focus();
                       }}
                       aria-label="Clear gun search"
-                      className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-[#A3A3AD]"
+                      className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-[#52525B] dark:text-[#A1A1AA]"
                     >
                       <X className="size-4" />
                     </button>
@@ -1838,31 +2069,37 @@ export function LoadoutHub({
                 <div
                   role="listbox"
                   aria-label="Choose weapon"
-                  className="glass-recess sheet-scroll max-h-56 space-y-1 overflow-y-auto rounded-2xl p-1.5"
+                  className="sheet-scroll max-h-56 space-y-1 overflow-y-auto rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-1.5 dark:border-[#27272A] dark:bg-[#0D0D10]"
                 >
                   <button
                     type="button"
                     role="option"
                     aria-selected={selectedWeaponSlug === null}
                     onClick={() => setSelectedWeaponSlug(null)}
-                    className={`btn-tactical flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-xs ${
+                    className={`btn-tactile flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left text-xs ${
                       selectedWeaponSlug === null
-                        ? 'border-white/45 bg-white/14 font-bold text-white'
-                        : 'border-transparent text-white/85'
+                        ? 'border-[#09090B] bg-[#09090B] font-semibold text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                        : 'border-transparent text-[#09090B] dark:text-[#FAFAFA]'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2 font-semibold">
                       <Crosshair className="size-3.5 shrink-0" />
                       <span>All Guns ({categoryGunCount})</span>
                     </span>
-                    <span className="font-mono-num flex shrink-0 items-center gap-1.5 text-[11px] text-[#A3A3AD]">
+                    <span
+                      className={`font-mono-num flex shrink-0 items-center gap-1.5 text-[11px] ${
+                        selectedWeaponSlug === null
+                          ? 'text-white/80 dark:text-[#09090B]/75'
+                          : 'text-[#52525B] dark:text-[#A1A1AA]'
+                      }`}
+                    >
                       <span>{categoryBuildCount}</span>
-                      {selectedWeaponSlug === null && <Check className="size-4 text-white" />}
+                      {selectedWeaponSlug === null && <Check className="size-4" />}
                     </span>
                   </button>
 
                   {filteredGunOptions.length === 0 ? (
-                    <div className="px-3 py-5 text-center text-xs text-[#A3A3AD]">
+                    <div className="px-3 py-5 text-center text-xs text-[#52525B] dark:text-[#A1A1AA]">
                       No guns match &ldquo;{gunSearchQuery.trim()}&rdquo;.
                     </div>
                   ) : (
@@ -1887,33 +2124,59 @@ export function LoadoutHub({
                           role="option"
                           aria-selected={isSelected}
                           onClick={() => setSelectedWeaponSlug(w.slug)}
-                          className={`btn-tactical flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left ${
+                          className={`btn-tactile flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left ${
                             isSelected
-                              ? 'border-white/50 bg-white/15 text-white'
-                              : 'border-transparent text-[#FAFAFA]'
+                              ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                              : 'border-transparent text-[#09090B] dark:text-[#FAFAFA]'
                           }`}
                         >
                           <span className="flex min-w-0 items-center gap-1.5">
                             <span className="truncate text-xs font-semibold">{w.name}</span>
                             {w.slug === 'signal-50' && (
-                              <span className="font-mono-num shrink-0 rounded bg-white px-1.5 py-0.2 text-[9px] font-bold text-black uppercase">
+                              <span
+                                className={`font-mono-num shrink-0 rounded px-1.5 py-0.2 text-[9px] font-bold uppercase ${
+                                  isSelected
+                                    ? 'bg-white text-[#09090B] dark:bg-[#09090B] dark:text-[#FAFAFA]'
+                                    : 'bg-[#09090B] text-white dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                                }`}
+                              >
                                 NEW
                               </span>
                             )}
-                            <span className="font-mono-num shrink-0 rounded border border-white/10 bg-white/[0.05] px-1.5 py-0.2 text-[9px] text-[#A3A3AD] uppercase">
+                            <span
+                              className={`font-mono-num shrink-0 rounded border px-1.5 py-0.2 text-[9px] uppercase ${
+                                isSelected
+                                  ? 'border-white/25 text-white dark:border-black/20 dark:text-[#09090B]'
+                                  : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#52525B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]'
+                              }`}
+                            >
                               {w.weaponClass}
                             </span>
                             {tierForMode !== 'OFF' && (
-                              <span className="font-mono-num shrink-0 rounded border border-white/25 bg-white/[0.08] px-1 py-0.2 text-[9px] font-bold text-white">
+                              <span
+                                className={`font-mono-num shrink-0 rounded border px-1 py-0.2 text-[9px] font-bold ${
+                                  isSelected
+                                    ? 'border-white/40 text-white dark:border-black/30 dark:text-[#09090B]'
+                                    : 'border-[#09090B] text-[#09090B] dark:border-[#FAFAFA] dark:text-[#FAFAFA]'
+                                }`}
+                              >
                                 {tierForMode}
                               </span>
                             )}
                           </span>
                           <span className="font-mono-num flex shrink-0 items-center gap-1.5 text-[11px]">
-                            <span className={count > 0 ? 'font-semibold text-white' : 'text-[#8E8E98]'}>
+                            <span
+                              className={
+                                isSelected
+                                  ? 'font-semibold'
+                                  : count > 0
+                                    ? 'font-semibold text-[#09090B] dark:text-[#FAFAFA]'
+                                    : 'text-[#71717A] dark:text-[#A1A1AA]'
+                              }
+                            >
                               {count}
                             </span>
-                            {isSelected && <Check className="size-4 text-white" />}
+                            {isSelected && <Check className="size-4" />}
                           </span>
                         </button>
                       );
@@ -1923,11 +2186,15 @@ export function LoadoutHub({
               </div>
 
               {/* Categories */}
-              <div ref={mobileCategorySectionRef} className="space-y-2 scroll-mt-3">
-                <span className="font-mono-num block text-[11px] font-semibold tracking-wider text-white/60 uppercase">
+              <div ref={mobileCategorySectionRef} className="scroll-mt-3 space-y-2">
+                <span className="font-mono-num block text-[11px] font-semibold tracking-wider text-[#52525B] uppercase dark:text-[#A1A1AA]">
                   Category
                 </span>
-                <div role="group" aria-label="Filter by weapon category" className="grid grid-cols-2 gap-2">
+                <div
+                  role="group"
+                  aria-label="Filter by weapon category"
+                  className="grid grid-cols-2 gap-2"
+                >
                   {(['ALL', ...WEAPON_CLASSES] as const).map((category) => {
                     const selected = categoryFilter === category;
                     const builds = buildCountByCategory.get(category) ?? 0;
@@ -1937,10 +2204,10 @@ export function LoadoutHub({
                         type="button"
                         aria-pressed={selected}
                         onClick={() => handleCategoryFilterChange(category)}
-                        className={`btn-tactical flex min-h-11 items-center justify-between gap-2 rounded-2xl border px-3 text-left text-xs ${
+                        className={`btn-tactile flex min-h-11 items-center justify-between gap-2 rounded-lg border px-3 text-left text-xs ${
                           selected
-                            ? 'border-white bg-white font-bold text-black'
-                            : 'glass-pill text-white/85'
+                            ? 'border-[#09090B] bg-[#09090B] font-semibold text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                            : 'border-[#E4E4E7] bg-[#FAFAFA] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]'
                         }`}
                       >
                         <span className="truncate font-semibold">
@@ -1948,7 +2215,9 @@ export function LoadoutHub({
                         </span>
                         <span
                           className={`font-mono-num shrink-0 text-[10px] ${
-                            selected ? 'text-black/70' : 'text-white/55'
+                            selected
+                              ? 'text-white/80 dark:text-[#09090B]/75'
+                              : 'text-[#52525B] dark:text-[#A1A1AA]'
                           }`}
                         >
                           {builds}
@@ -1960,21 +2229,21 @@ export function LoadoutHub({
               </div>
             </div>
 
-            <div className="safe-sheet-bottom flex shrink-0 items-center gap-2 border-t border-white/10 bg-black/75 px-4 pt-3 backdrop-blur-xl">
+            <div className="safe-bottom flex shrink-0 items-center gap-2 border-t border-[#E4E4E7] bg-[#FAFAFA] px-4 pt-3 dark:border-[#27272A] dark:bg-[#0D0D10]">
               {(hasActiveFilters || sortBy !== 'trending') && (
                 <button
                   type="button"
                   onClick={resetAllFilters}
-                  className="btn-tactical glass-pill inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white"
+                  className="btn-tactile inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-4 text-xs font-semibold text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
                 >
                   <RotateCcw className="size-3.5" />
-                  Reset
+                  <span>Reset</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
-                className="btn-tactical glass-primary font-display inline-flex min-h-12 flex-1 items-center justify-center rounded-full px-5 text-sm font-bold tracking-wide"
+                className="btn-tactile font-display inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-[#09090B] px-5 text-sm font-bold text-white hover:bg-[#27272A] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
               >
                 Show {filteredLoadouts.length} {filteredLoadouts.length === 1 ? 'Build' : 'Builds'}
               </button>
@@ -1983,10 +2252,10 @@ export function LoadoutHub({
         </div>
       )}
 
-      {/* Full-Screen Frosted Liquid Glass Lightbox */}
+      {/* Solid Flat Editorial Lightbox */}
       {lightboxLoadout && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/84 backdrop-blur-xl sm:items-center sm:p-6"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 sm:items-center sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-labelledby="lightbox-title"
@@ -1997,17 +2266,17 @@ export function LoadoutHub({
           <div
             ref={lightboxRef}
             tabIndex={-1}
-            className="sheet-panel glass-modal relative flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl border-b-0 focus:outline-none sm:rounded-2xl sm:border-b"
+            className="sheet-panel relative flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl border border-b-0 border-[#E4E4E7] bg-[#FFFFFF] shadow-2xl focus:outline-none dark:border-[#27272A] dark:bg-[#111114] sm:rounded-2xl sm:border-b"
           >
-            <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-white/25 sm:hidden" />
-            <div className="hidden h-[2px] w-full bg-gradient-to-r from-white via-white/35 to-transparent sm:block" />
+            <div
+              aria-hidden="true"
+              className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#D4D4D8] dark:bg-[#3F3F46] sm:hidden"
+            />
 
-            <div className="flex items-center justify-between gap-3 border-b border-white/[0.1] bg-black/50 px-4 py-3 sm:px-5">
+            <div className="flex items-start justify-between gap-3 border-b border-[#E4E4E7] bg-[#FAFAFA] px-4 py-3.5 dark:border-[#27272A] dark:bg-[#0D0D10] sm:px-5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className="font-display inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase border-white/18 bg-black/45 text-white"
-                  >
+                  <span className="font-mono-num inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-1.5 py-0.5 text-[10px] font-bold text-[#09090B] uppercase dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={GAME_MODE_META[lightboxLoadout.mode].icon}
@@ -2019,52 +2288,58 @@ export function LoadoutHub({
                   {lightboxMpSubMeta && (
                     <span
                       title={lightboxMpSubMeta.label}
-                      className="font-mono-num inline-flex items-center gap-1.5 rounded-md border border-white/16 bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold text-[#FAFAFA]"
+                      className="font-mono-num inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-1.5 py-0.5 text-[10px] font-semibold text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={lightboxMpSubMeta.icon}
-                        alt=""
-                        className="h-3 w-auto shrink-0 object-contain"
-                      />
+                      <span className="inline-flex shrink-0 items-center justify-center rounded bg-[#18181B] px-1 py-0.5 dark:bg-transparent dark:p-0">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={lightboxMpSubMeta.icon}
+                          alt=""
+                          className="h-3 w-auto shrink-0 object-contain"
+                        />
+                      </span>
                       {lightboxMpSubMeta.shortLabel}
                     </span>
                   )}
-                  <span className="font-mono-num rounded-md border border-white/12 bg-white/[0.045] px-1.5 py-0.5 text-[10px] text-[#FAFAFA] uppercase">
+                  <span className="font-mono-num rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-1.5 py-0.5 text-[10px] font-medium text-[#52525B] uppercase dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]">
                     {lightboxLoadout.weaponClass}
                   </span>
-                  <span className="text-xs text-[#A3A3AD]">by {lightboxLoadout.creatorName}</span>
+                  <span className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
+                    by {lightboxLoadout.creatorName}
+                  </span>
                 </div>
+
                 <h2
                   id="lightbox-title"
-                  className="font-display mt-1 truncate text-balance text-base font-bold tracking-tight text-[#FAFAFA] uppercase sm:text-lg"
+                  className="font-display mt-1.5 truncate text-balance text-base font-bold tracking-tight text-[#09090B] uppercase dark:text-[#FAFAFA] sm:text-lg"
                 >
-                  {formatLoadoutHeading(lightboxLoadout.weaponName, lightboxLoadout.title)}
+                  {formatCleanHeading(lightboxLoadout.weaponName, lightboxLoadout.title)}
                 </h2>
+
                 {(lightboxLoadout.creatorUid ||
                   lightboxLoadout.tiktokHandle ||
                   lightboxLoadout.instagramHandle) && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {lightboxLoadout.creatorUid && (
                       <button
                         type="button"
                         onClick={() => void handleLightboxCopyUid(lightboxLoadout)}
-                        className={`btn-tactical font-mono-num inline-flex min-h-8 items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-medium sm:min-h-0 ${
+                        className={`btn-tactile font-mono-num inline-flex min-h-8 items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium sm:min-h-0 ${
                           lightboxUidCopied
-                            ? 'border-white/45 bg-white/14 text-white'
-                            : 'glass-pill text-[#A3A3AD] hover:border-white/45 hover:text-[#FAFAFA]'
+                            ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                            : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#52525B] hover:border-[#A1A1AA] hover:text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]'
                         }`}
                       >
                         {lightboxUidCopied ? (
                           <>
                             <Check className="h-2.5 w-2.5 shrink-0" />
-                            UID Copied
+                            <span>UID Copied</span>
                           </>
                         ) : (
                           <>
-                            <Hash className="h-2.5 w-2.5 shrink-0 text-[#8E8E98]" />
-                            UID {lightboxLoadout.creatorUid}
-                            <Copy className="h-2.5 w-2.5 shrink-0 opacity-70" />
+                            <Hash className="h-2.5 w-2.5 shrink-0" />
+                            <span>UID {lightboxLoadout.creatorUid}</span>
+                            <Copy className="h-2.5 w-2.5 shrink-0 opacity-75" />
                           </>
                         )}
                       </button>
@@ -2074,10 +2349,10 @@ export function LoadoutHub({
                         href={`https://www.tiktok.com/@${encodeURIComponent(lightboxLoadout.tiktokHandle)}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="btn-tactical glass-pill inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-medium text-[#FAFAFA] hover:border-white/30 sm:min-h-0"
+                        className="btn-tactile inline-flex min-h-8 items-center gap-1 rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-0.5 text-[10px] font-medium text-[#09090B] hover:border-[#A1A1AA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] sm:min-h-0"
                       >
                         <TikTokGlyph className="h-2.5 w-2.5 shrink-0" />
-                        @{lightboxLoadout.tiktokHandle}
+                        <span>@{lightboxLoadout.tiktokHandle}</span>
                       </a>
                     )}
                     {lightboxLoadout.instagramHandle && (
@@ -2085,27 +2360,28 @@ export function LoadoutHub({
                         href={`https://www.instagram.com/${encodeURIComponent(lightboxLoadout.instagramHandle)}/`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="btn-tactical glass-pill inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-medium text-[#FAFAFA] hover:border-white/30 sm:min-h-0"
+                        className="btn-tactile inline-flex min-h-8 items-center gap-1 rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-0.5 text-[10px] font-medium text-[#09090B] hover:border-[#A1A1AA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] sm:min-h-0"
                       >
                         <InstagramGlyph className="h-2.5 w-2.5 shrink-0" />
-                        @{lightboxLoadout.instagramHandle}
+                        <span>@{lightboxLoadout.instagramHandle}</span>
                       </a>
                     )}
                   </div>
                 )}
               </div>
+
               <button
                 type="button"
                 onClick={() => setLightboxLoadout(null)}
                 aria-label="Close screenshot preview"
-                className="btn-tactical glass-pill inline-flex size-10 shrink-0 items-center justify-center rounded-full text-[#A3A3AD] hover:text-[#FAFAFA] sm:size-9 sm:rounded-xl"
+                className="btn-tactile inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] text-[#52525B] hover:border-[#A1A1AA] hover:text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] sm:size-9"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="sheet-scroll safe-sheet-bottom grid grid-cols-1 gap-4 overflow-y-auto p-4 sm:p-5 lg:grid-cols-[1.4fr_1fr]">
-              <div className="glass-recess flex items-center justify-center overflow-hidden rounded-xl bg-black">
+              <div className="flex items-center justify-center overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#09090B] dark:border-[#27272A]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={lightboxLoadout.imageUrl || lightboxLoadout.thumbnailUrl || ''}
@@ -2114,9 +2390,9 @@ export function LoadoutHub({
                 />
               </div>
 
-              <div className="glass-recess flex flex-col justify-between gap-4 rounded-xl p-4">
+              <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-4 dark:border-[#27272A] dark:bg-[#0D0D10]">
                 <div>
-                  <div className="font-mono-num mb-2.5 text-[10px] font-semibold tracking-[0.16em] text-white uppercase">
+                  <div className="font-mono-num mb-2.5 text-[10px] font-semibold tracking-[0.14em] text-[#52525B] uppercase dark:text-[#A1A1AA]">
                     Attachments Summary ({lightboxLoadout.attachments.length}/5)
                   </div>
                   {lightboxLoadout.attachments.length > 0 ? (
@@ -2124,19 +2400,19 @@ export function LoadoutHub({
                       {lightboxLoadout.attachments.slice(0, 5).map((att, idx) => (
                         <div
                           key={`${att.slot}-${idx}`}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2.5 py-2"
+                          className="flex items-center justify-between gap-2 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 py-2 dark:border-[#27272A] dark:bg-[#18181B]"
                         >
-                          <span className="font-mono-num shrink-0 text-[10px] font-semibold text-[#A3A3AD] uppercase">
+                          <span className="font-mono-num shrink-0 text-[10px] font-semibold text-[#52525B] uppercase dark:text-[#A1A1AA]">
                             {att.slot}
                           </span>
-                          <span className="truncate text-right text-xs font-semibold text-[#FAFAFA]">
+                          <span className="truncate text-right text-xs font-semibold text-[#09090B] dark:text-[#FAFAFA]">
                             {att.name}
                           </span>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-3 text-center text-xs text-[#A3A3AD]">
+                    <div className="rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-3 text-center text-xs text-[#52525B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]">
                       Full attachment build shown in Gunsmith screenshot
                     </div>
                   )}
@@ -2146,10 +2422,10 @@ export function LoadoutHub({
                   <button
                     type="button"
                     onClick={() => void handleLightboxCopy(lightboxLoadout)}
-                    className={`btn-tactical flex min-h-12 w-full items-center justify-between gap-2 rounded-full border px-4 py-2.5 text-left sm:min-h-10 sm:rounded-xl sm:px-3.5 ${
+                    className={`btn-tactile flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border px-4 py-2.5 text-left sm:min-h-11 ${
                       lightboxCopied
-                        ? 'border-white glass-primary'
-                        : 'border-white/45 bg-white/14 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] hover:bg-white/22'
+                        ? 'border-emerald-700 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-500 dark:text-[#09090B]'
+                        : 'border-[#09090B] bg-[#09090B] text-white hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]'
                     }`}
                   >
                     <span className="font-mono-num truncate text-xs font-bold tracking-wider">
@@ -2159,18 +2435,18 @@ export function LoadoutHub({
                       {lightboxCopied ? (
                         <>
                           <Check className="h-3.5 w-3.5" />
-                          Copied
+                          <span>Copied</span>
                         </>
                       ) : (
                         <>
                           <Copy className="h-3.5 w-3.5" />
-                          Copy Code
+                          <span>Copy Code</span>
                         </>
                       )}
                     </span>
                   </button>
                 ) : (
-                  <div className="font-mono-num rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-center text-xs text-[#A3A3AD]">
+                  <div className="font-mono-num rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-2.5 text-center text-xs text-[#52525B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]">
                     No Gunsmith share code attached
                   </div>
                 )}
@@ -2188,7 +2464,7 @@ export function LoadoutHub({
         onCreated={handleLoadoutCreated}
       />
 
-      {/* Frosted Liquid Glass Toast Notification Stack */}
+      {/* Crisp Solid Toast Notification Stack */}
       <div
         aria-live="polite"
         aria-atomic="true"
@@ -2197,23 +2473,23 @@ export function LoadoutHub({
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`toast-enter glass-toast pointer-events-auto flex w-full items-start justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+            className={`toast-enter pointer-events-auto flex w-full items-start justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg ${
               t.tone === 'success'
-                ? 'border-white/35 text-white'
+                ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
                 : t.tone === 'error'
-                  ? 'border-[#F87171]/45 text-[#F87171]'
-                  : 'border-white/20 text-[#FAFAFA]'
+                  ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/50 dark:bg-rose-950 dark:text-rose-100'
+                  : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA]'
             }`}
           >
             {t.tone === 'success' && (
-              <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+              <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-400 dark:text-emerald-700" aria-hidden="true" />
             )}
             <span className="min-w-0 flex-1 break-words leading-snug">{t.message}</span>
             <button
               type="button"
               onClick={() => dismissToast(t.id)}
               aria-label="Dismiss notification"
-              className="mt-0.5 shrink-0 rounded p-0.5 text-current/70 hover:text-current"
+              className="mt-0.5 shrink-0 rounded p-0.5 opacity-75 hover:opacity-100"
             >
               <X className="h-3.5 w-3.5" />
             </button>

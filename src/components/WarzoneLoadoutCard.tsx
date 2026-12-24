@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { findWeaponBySlug } from '@/lib/codm-catalog';
 import {
-  formatLoadoutHeading,
   formatLoadoutSubtitle,
   GAME_MODE_META,
   MP_SUB_MODES,
@@ -33,6 +32,7 @@ interface WarzoneLoadoutCardProps {
   onReport: (id: string) => void;
   onCopyCode?: (code: string, weaponName: string) => void;
   onCopyUid?: (uid: string, creatorName: string) => void;
+  onCopyError?: (message: string) => void;
   onInspectLoadout?: (loadout: LoadoutRecord) => void;
   onInspectImage?: (url: string, title: string) => void;
 }
@@ -115,6 +115,7 @@ export function WarzoneLoadoutCard({
   onReport,
   onCopyCode,
   onCopyUid,
+  onCopyError,
   onInspectLoadout,
   onInspectImage,
 }: WarzoneLoadoutCardProps) {
@@ -148,6 +149,8 @@ export function WarzoneLoadoutCard({
       setCopied(true);
       onCopyCode?.(loadout.gunsmithCode, loadout.weaponName);
       window.setTimeout(() => setCopied(false), 1800);
+    } else {
+      onCopyError?.('Could not copy Gunsmith code. Please copy manually.');
     }
   }
 
@@ -158,6 +161,8 @@ export function WarzoneLoadoutCard({
       setUidCopied(true);
       onCopyUid?.(loadout.creatorUid, loadout.creatorName);
       window.setTimeout(() => setUidCopied(false), 1800);
+    } else {
+      onCopyError?.('Could not copy CODM UID. Please copy manually.');
     }
   }
 
@@ -168,7 +173,8 @@ export function WarzoneLoadoutCard({
     }
     const targetUrl = loadout.imageUrl || displayImage;
     if (targetUrl && onInspectImage) {
-      onInspectImage(targetUrl, formatLoadoutHeading(loadout.weaponName, loadout.title));
+      const heading = subtitle ? `${loadout.weaponName} / ${subtitle}` : loadout.weaponName;
+      onInspectImage(targetUrl, heading);
     }
   }
 
@@ -178,23 +184,39 @@ export function WarzoneLoadoutCard({
   const canInspect = Boolean(displayImage && (onInspectLoadout || onInspectImage));
 
   const CopyIcon = copied ? Check : Copy;
+
+  const mediaBadgeBase =
+    'font-mono-num inline-flex min-h-6 items-center gap-1 rounded-md border border-white/20 bg-[#09090B] px-2 text-[10px] font-semibold tracking-wider text-[#FAFAFA] uppercase';
+
   const mobileBadges = (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-      {tier && <span className="media-badge">{TIER_LABELS[tier]}</span>}
-      <span title={modeMeta.label} className="media-badge">
+      {tier && (
+        <span className="font-mono-num inline-flex min-h-6 items-center rounded-md bg-[#09090B] px-2 text-[10px] font-bold tracking-wider text-white uppercase dark:bg-[#FAFAFA] dark:text-[#09090B]">
+          {TIER_LABELS[tier]}
+        </span>
+      )}
+      <span
+        title={modeMeta.label}
+        className="font-mono-num inline-flex min-h-6 items-center gap-1 rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-1.5 text-[10px] font-semibold text-[#09090B] uppercase dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA]"
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={modeMeta.icon} alt="" className="h-3.5 w-auto object-contain" />
         {loadout.mode}
       </span>
       {mpSubMeta && (
-        <span title={mpSubMeta.label} className="media-badge">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={mpSubMeta.icon} alt="" className="h-3.5 w-auto object-contain" />
+        <span
+          title={mpSubMeta.label}
+          className="font-mono-num inline-flex min-h-6 items-center gap-1 rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-1.5 text-[10px] font-semibold text-[#09090B] uppercase dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA]"
+        >
+          <span className="inline-flex shrink-0 items-center justify-center rounded bg-[#18181B] px-1 py-0.5 dark:bg-transparent dark:p-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={mpSubMeta.icon} alt="" className="h-3 w-auto object-contain" />
+          </span>
           {mpSubMeta.shortLabel.replaceAll(' / ', '/')}
         </span>
       )}
       {loadout.isFeaturedMeta && (
-        <span className="media-badge media-badge-featured">
+        <span className="font-mono-num inline-flex min-h-6 items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-1.5 text-[10px] font-bold text-amber-800 uppercase dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-300">
           <Star className="size-3 fill-current" />
           Featured
         </span>
@@ -202,33 +224,68 @@ export function WarzoneLoadoutCard({
     </div>
   );
 
-  const likeButton = (
+  const likeButtonOnMedia = (
     <button
       type="button"
       onClick={() => onUpvote(loadout.id)}
       aria-label={likeLabel}
       aria-pressed={upvoted}
       disabled={likeDisabled}
-      className={`btn-tactical media-pill inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold tabular-nums disabled:opacity-60 ${upvoted ? 'media-pill-pressed' : ''}`}
+      className={`btn-tactile media-well-focus inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold tabular-nums disabled:opacity-60 ${
+        upvoted
+          ? 'border-[#FFFFFF] bg-[#FFFFFF] text-[#09090B]'
+          : 'border-white/25 bg-[#09090B] text-[#FAFAFA] hover:border-white/55'
+      }`}
+    >
+      <ThumbsUp className={`size-3.5 ${upvoted ? 'fill-current' : ''}`} />
+      <span>{loadout.upvotes}</span>
+    </button>
+  );
+
+  const likeButtonSurface = (
+    <button
+      type="button"
+      onClick={() => onUpvote(loadout.id)}
+      aria-label={likeLabel}
+      aria-pressed={upvoted}
+      disabled={likeDisabled}
+      className={`btn-tactile inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3.5 text-xs font-semibold tabular-nums disabled:opacity-60 ${
+        upvoted
+          ? 'border-[#09090B] bg-[#09090B] text-[#FFFFFF] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+          : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B]'
+      }`}
     >
       <ThumbsUp className={`size-3.5 ${upvoted ? 'fill-current' : ''}`} />
       {spotlight && <span>{upvoted ? 'Liked' : 'Like'}</span>}
-      {loadout.upvotes}
+      <span>{loadout.upvotes}</span>
     </button>
   );
 
   return (
-    <article className={`glass-card min-w-0 overflow-hidden rounded-[1.5rem] ${spotlight ? 'spotlight-card grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]' : 'flex h-full flex-col'}`}>
+    <article
+      className={`card-interactive min-w-0 overflow-hidden rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] dark:border-[#27272A] dark:bg-[#111114] ${
+        spotlight
+          ? 'grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]'
+          : 'flex h-full flex-col'
+      }`}
+    >
       {!spotlight && (
-        <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] bg-black/45 px-3.5 py-2 sm:hidden">
+        <div className="flex items-center justify-between gap-2 border-b border-[#E4E4E7] bg-[#FAFAFA] px-3.5 py-2 dark:border-[#27272A] dark:bg-[#18181B] sm:hidden">
           {mobileBadges}
-          <span className="font-mono-num shrink-0 text-[10px] font-medium text-white/50 uppercase">
+          <span className="font-mono-num shrink-0 text-[10px] font-semibold text-[#52525B] uppercase dark:text-[#A1A1AA]">
             {loadout.weaponClass}
           </span>
         </div>
       )}
 
-      <div className="weapon-media relative flex min-w-0 flex-col justify-center">
+      {/* Unobstructed Full-Color 20:9 Armory Media Well (#09090B in both modes) */}
+      <div
+        className={`relative flex min-w-0 flex-col justify-center bg-[#09090B] ${
+          spotlight
+            ? 'border-b border-[#E4E4E7] dark:border-[#27272A] lg:border-r lg:border-b-0'
+            : 'border-b border-[#E4E4E7] dark:border-[#27272A]'
+        }`}
+      >
         <div className="relative aspect-[20/9] w-full">
           {displayImage ? (
             <>
@@ -244,74 +301,108 @@ export function WarzoneLoadoutCard({
                   type="button"
                   onClick={handleInspect}
                   aria-label={`Inspect ${loadout.weaponName} Gunsmith screenshot`}
-                  className="group absolute inset-0 cursor-zoom-in focus-visible:-outline-offset-4"
+                  className="media-well-focus group absolute inset-0 cursor-zoom-in focus-visible:-outline-offset-4"
                 >
-                  <span className="media-pill absolute right-2 bottom-2 inline-flex min-h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold transition-transform duration-150 ease-out group-hover:-translate-y-0.5 motion-reduce:transform-none sm:right-4 sm:bottom-4 sm:min-h-8 sm:gap-1.5 sm:px-2.5 sm:text-xs">
-                    <Expand className="size-3 sm:size-3.5" />
+                  <span className="absolute right-2.5 bottom-2.5 inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-white/25 bg-[#09090B] px-2.5 text-xs font-semibold text-[#FAFAFA] transition-transform duration-150 ease-out group-hover:-translate-y-0.5 motion-reduce:transform-none sm:right-3.5 sm:bottom-3.5">
+                    <Expand className="size-3.5" />
                     Inspect
                   </span>
                 </button>
               )}
             </>
           ) : (
-            <div className="absolute inset-0 flex items-center justify-center text-xs text-white/55">
+            <div className="absolute inset-0 flex items-center justify-center text-xs text-[#A1A1AA]">
               No Gunsmith screenshot
             </div>
           )}
-          <div className={`pointer-events-none absolute inset-x-2.5 top-2.5 items-start justify-between gap-2 sm:inset-x-4 sm:top-4 ${spotlight ? 'flex' : 'hidden sm:flex'}`}>
+
+          <div
+            className={`pointer-events-none absolute inset-x-2.5 top-2.5 items-start justify-between gap-2 sm:inset-x-3.5 sm:top-3.5 ${
+              spotlight ? 'flex' : 'hidden sm:flex'
+            }`}
+          >
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              {spotlight && <span className="media-badge media-pill-pressed">#1 Trending</span>}
-              {tier && <span className="media-badge">{TIER_LABELS[tier]}</span>}
-              <span title={modeMeta.label} className="media-badge">
+              {spotlight && (
+                <span className="font-mono-num inline-flex min-h-6 items-center rounded-md border border-[#FFFFFF] bg-[#FFFFFF] px-2 text-[10px] font-bold tracking-wider text-[#09090B] uppercase">
+                  #1 Trending
+                </span>
+              )}
+              {tier && <span className={mediaBadgeBase}>{TIER_LABELS[tier]}</span>}
+              <span title={modeMeta.label} className={mediaBadgeBase}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={modeMeta.icon} alt="" className="h-3.5 w-auto object-contain" />
                 {loadout.mode}
               </span>
               {mpSubMeta && (
-                <span title={mpSubMeta.label} className="media-badge">
+                <span title={mpSubMeta.label} className={mediaBadgeBase}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={mpSubMeta.icon} alt="" className="h-3 w-auto object-contain" />
+                  <img src={mpSubMeta.icon} alt="" className="h-3.5 w-auto object-contain" />
                   {mpSubMeta.shortLabel}
                 </span>
               )}
               {loadout.isFeaturedMeta && (
-                <span className="media-badge media-badge-featured">
+                <span className="font-mono-num inline-flex min-h-6 items-center gap-1 rounded-md border border-amber-400/50 bg-[#09090B] px-2 text-[10px] font-bold tracking-wider text-amber-300 uppercase">
                   <Star className="size-3 fill-current" />
                   Featured
                 </span>
               )}
             </div>
-            {!spotlight && <div className="pointer-events-auto">{likeButton}</div>}
+            {!spotlight && <div className="pointer-events-auto">{likeButtonOnMedia}</div>}
           </div>
         </div>
       </div>
 
-      <div className={`flex min-w-0 flex-1 flex-col gap-3 p-3.5 sm:p-5 ${spotlight ? 'spotlight-details lg:p-6' : ''}`}>
-        <div className="loadout-title flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      {/* Editorial Card Details */}
+      <div
+        className={`flex min-w-0 flex-1 flex-col gap-3 p-4 sm:p-5 ${
+          spotlight ? 'spotlight-details lg:p-6' : ''
+        }`}
+      >
+        <div className="loadout-title flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0">
-            <h2 className={`font-display wrap-anywhere font-bold leading-none tracking-tight text-white ${spotlight ? 'text-3xl uppercase sm:text-4xl' : 'text-[1.4rem] sm:text-2xl'}`}>
+            <h2
+              className={`font-display wrap-anywhere font-bold leading-none tracking-tight text-[#09090B] dark:text-[#FAFAFA] ${
+                spotlight ? 'text-3xl uppercase sm:text-4xl' : 'text-[1.4rem] sm:text-2xl'
+              }`}
+            >
               {loadout.weaponName}
             </h2>
-            {subtitle && <p className="mt-1 wrap-anywhere text-xs text-white/65 sm:mt-1.5 sm:text-sm">{subtitle}</p>}
+            {subtitle && (
+              <p className="mt-1 wrap-anywhere text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] sm:mt-1.5 sm:text-sm">
+                {subtitle}
+              </p>
+            )}
           </div>
-          {!spotlight && (
-            loadout.gunsmithCode ? (
+
+          {!spotlight &&
+            (loadout.gunsmithCode ? (
               <button
                 type="button"
                 onClick={handleCopy}
                 title={loadout.gunsmithCode}
-                className="btn-tactical glass-pill hidden min-h-9 min-w-0 max-w-full items-center gap-2 rounded-full px-3 text-xs font-semibold sm:flex"
+                className={`btn-tactile hidden min-h-11 min-w-0 max-w-full items-center gap-2 rounded-lg border px-3 text-xs font-semibold sm:inline-flex ${
+                  copied
+                    ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                    : 'border-[#E4E4E7] bg-[#FAFAFA] text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#F4F4F5] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B]'
+                }`}
               >
                 <CopyIcon className="size-3.5 shrink-0" />
                 <span className="shrink-0">{copied ? 'Copied' : 'Copy Code'}</span>
-                <span className="font-mono-num max-w-30 truncate border-l border-white/15 pl-2 text-[10px] text-white/65">
+                <span
+                  className={`font-mono-num max-w-30 truncate border-l pl-2 text-[11px] ${
+                    copied
+                      ? 'border-white/25 text-white/90 dark:border-black/20 dark:text-[#09090B]/80'
+                      : 'border-[#E4E4E7] text-[#52525B] dark:border-[#27272A] dark:text-[#A1A1AA]'
+                  }`}
+                >
                   {loadout.gunsmithCode}
                 </span>
               </button>
             ) : (
-              <span className="hidden text-xs text-white/55 sm:inline">No share code attached</span>
-            )
-          )}
+              <span className="hidden text-xs text-[#71717A] dark:text-[#A1A1AA] sm:inline">
+                No share code attached
+              </span>
+            ))}
         </div>
 
         {/* Thumb-sized primary actions on mobile (< sm) */}
@@ -322,38 +413,32 @@ export function WarzoneLoadoutCard({
                 type="button"
                 onClick={handleCopy}
                 title={loadout.gunsmithCode}
-                className="btn-tactical glass-primary flex min-h-[44px] min-w-0 flex-1 items-center justify-between gap-2 rounded-full px-3.5 text-xs font-bold"
+                className="btn-tactile flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg bg-[#09090B] px-3.5 text-xs font-semibold text-white hover:bg-[#27272A] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
               >
                 <span className="inline-flex shrink-0 items-center gap-1.5">
                   <CopyIcon className="size-3.5 shrink-0" />
                   <span>{copied ? 'Copied' : 'Copy Code'}</span>
                 </span>
-                <span className="font-mono-num min-w-0 truncate border-l border-black/15 pl-2 text-[11px] font-semibold text-black/75">
+                <span className="font-mono-num min-w-0 truncate border-l border-white/25 pl-2 text-[11px] font-medium text-white/85 dark:border-black/20 dark:text-[#09090B]/75">
                   {loadout.gunsmithCode}
                 </span>
               </button>
             ) : (
-              <div className="glass-recess flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-full px-3.5 text-xs text-white/55">
+              <div className="flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] px-3.5 text-xs text-[#52525B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]">
                 No share code
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => onUpvote(loadout.id)}
-              aria-label={likeLabel}
-              aria-pressed={upvoted}
-              disabled={likeDisabled}
-              className={`btn-tactical media-pill inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-bold tabular-nums disabled:opacity-60 ${upvoted ? 'media-pill-pressed' : ''}`}
-            >
-              <ThumbsUp className={`size-4 ${upvoted ? 'fill-current' : ''}`} />
-              <span>{loadout.upvotes}</span>
-            </button>
+            {likeButtonSurface}
           </div>
         )}
 
+        {/* Creator Profile Row */}
         <div className="loadout-creator flex min-w-0 flex-wrap items-center gap-1.5">
-          <span className="max-w-full truncate rounded-full border border-white/10 px-2.5 py-1 text-[11px] font-semibold text-white/85 sm:px-2" title={loadout.creatorName}>
+          <span
+            className="max-w-full truncate rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-semibold text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
+            title={loadout.creatorName}
+          >
             {loadout.creatorName}
           </span>
           {loadout.creatorUid && (
@@ -361,22 +446,22 @@ export function WarzoneLoadoutCard({
               type="button"
               onClick={() => void handleCopyUid()}
               title={`Copy CODM UID: ${loadout.creatorUid}`}
-              className={`btn-tactical font-mono-num inline-flex min-h-8 max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium sm:min-h-0 sm:px-2 ${
+              className={`btn-tactile font-mono-num inline-flex min-h-8 max-w-full items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium sm:min-h-0 ${
                 uidCopied
-                  ? 'border-white/45 bg-white/14 text-white'
-                  : 'glass-pill text-[#A3A3AD] hover:border-white/45 hover:text-[#FAFAFA]'
+                  ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                  : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#52525B] hover:border-[#A1A1AA] hover:text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:border-[#52525B] dark:hover:text-[#FAFAFA]'
               }`}
             >
               {uidCopied ? (
                 <>
-                  <Check className="h-2.5 w-2.5 shrink-0" />
+                  <Check className="h-3 w-3 shrink-0" />
                   <span>UID Copied</span>
                 </>
               ) : (
                 <>
-                  <Hash className="h-2.5 w-2.5 shrink-0 text-[#8E8E98]" />
+                  <Hash className="h-3 w-3 shrink-0" />
                   <span className="truncate">UID {loadout.creatorUid}</span>
-                  <Copy className="h-2.5 w-2.5 shrink-0 opacity-70" />
+                  <Copy className="h-2.5 w-2.5 shrink-0 opacity-75" />
                 </>
               )}
             </button>
@@ -387,7 +472,7 @@ export function WarzoneLoadoutCard({
               href={`https://www.tiktok.com/@${encodeURIComponent(loadout.tiktokHandle)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-tactical glass-pill inline-flex min-h-8 max-w-full items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium text-[#FAFAFA] hover:border-white/30 hover:text-white sm:min-h-0 sm:px-2"
+              className="btn-tactile inline-flex min-h-8 max-w-full items-center gap-1 rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B] sm:min-h-0"
             >
               <TikTokGlyph className="h-2.5 w-2.5 shrink-0" />
               <span className="truncate">@{loadout.tiktokHandle}</span>
@@ -399,7 +484,7 @@ export function WarzoneLoadoutCard({
               href={`https://www.instagram.com/${encodeURIComponent(loadout.instagramHandle)}/`}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-tactical glass-pill inline-flex min-h-8 max-w-full items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium text-[#FAFAFA] hover:border-white/30 hover:text-white sm:min-h-0 sm:px-2"
+              className="btn-tactile inline-flex min-h-8 max-w-full items-center gap-1 rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B] sm:min-h-0"
             >
               <InstagramGlyph className="h-2.5 w-2.5 shrink-0" />
               <span className="truncate">@{loadout.instagramHandle}</span>
@@ -407,6 +492,7 @@ export function WarzoneLoadoutCard({
           )}
         </div>
 
+        {/* 5 Gunsmith Attachments Matrix */}
         {loadout.attachments.length > 0 ? (
           <ol aria-label="Gunsmith attachments" className="loadout-attachments grid grid-cols-2 gap-1.5">
             {loadout.attachments.slice(0, 5).map((att, idx, arr) => {
@@ -414,57 +500,80 @@ export function WarzoneLoadoutCard({
               return (
                 <li
                   key={`${att.slot}-${idx}`}
-                  className={`flex min-w-0 flex-col justify-center rounded-xl border border-white/[0.08] bg-black/35 px-2.5 py-1.5 leading-snug sm:flex-row sm:items-baseline sm:justify-start sm:gap-1.5 sm:rounded-lg sm:bg-black/30 sm:px-2 sm:text-[11px] ${
+                  className={`flex min-w-0 flex-col justify-center rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-1.5 leading-snug dark:border-[#27272A] dark:bg-[#18181B] sm:flex-row sm:items-baseline sm:justify-start sm:gap-1.5 sm:px-2 sm:text-[11px] ${
                     spanMobileFull ? 'col-span-2 sm:col-span-1' : ''
                   }`}
                 >
-                  <span className="font-mono-num hidden shrink-0 text-[10px] text-white/50 sm:inline">
+                  <span className="font-mono-num hidden shrink-0 text-[10px] font-medium text-[#71717A] dark:text-[#A1A1AA] sm:inline">
                     {String(idx + 1).padStart(2, '0')}
                   </span>
-                  <span className="font-mono-num text-[9px] font-semibold tracking-wider text-white/50 uppercase sm:hidden">
+                  <span className="font-mono-num text-[9px] font-semibold tracking-wider text-[#52525B] uppercase dark:text-[#A1A1AA] sm:hidden">
                     {att.slot}
                   </span>
-                  <span className="truncate text-[11px] font-semibold text-white sm:hidden">
+                  <span className="truncate text-[11px] font-semibold text-[#09090B] dark:text-[#FAFAFA] sm:hidden">
                     {att.name}
                   </span>
                   <span className="hidden min-w-0 wrap-anywhere sm:inline">
-                    <span className="text-white/65">{att.slot}</span>
-                    <span className="text-white/45"> · </span>
-                    <span className="font-semibold text-white">{att.name}</span>
+                    <span className="text-[#52525B] dark:text-[#A1A1AA]">{att.slot}</span>
+                    <span className="text-[#71717A] dark:text-[#A1A1AA]"> / </span>
+                    <span className="font-semibold text-[#09090B] dark:text-[#FAFAFA]">
+                      {att.name}
+                    </span>
                   </span>
                 </li>
               );
             })}
           </ol>
         ) : (
-          <p className="loadout-attachments text-xs text-white/60">
+          <p className="loadout-attachments text-xs text-[#52525B] dark:text-[#A1A1AA]">
             {displayImage ? 'Attachments shown in the screenshot.' : 'No attachments listed.'}
           </p>
         )}
 
+        {/* 6 Tabular Weapon Stats */}
         <div className="loadout-stats @container" aria-label="Weapon stats">
           <dl className="grid grid-cols-3 gap-1.5 sm:gap-2 @min-[26rem]:grid-cols-6">
             {STAT_META.map(({ key, label, short }) => {
               const stat = loadout.stats?.[key] ?? { value: 50, delta: 0 };
               const value = Math.max(0, Math.min(130, Math.round(stat.value)));
-              const barWidth = value / Math.max(115, value) * 100;
+              const barWidth = (value / Math.max(115, value)) * 100;
 
               return (
-                <div key={key} className="relative min-w-0 overflow-hidden rounded-lg border border-white/[0.10] bg-black/40 px-2 py-1.5 sm:rounded-md sm:px-1.5">
-                  <dt className="font-mono-num text-[9px] font-semibold tracking-wide text-white/65" title={label}>
+                <div
+                  key={key}
+                  className="relative min-w-0 overflow-hidden rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] px-2 py-1.5 dark:border-[#27272A] dark:bg-[#18181B] sm:px-1.5"
+                >
+                  <dt
+                    className="font-mono-num text-[9px] font-semibold tracking-wide text-[#52525B] dark:text-[#A1A1AA]"
+                    title={label}
+                  >
                     <span aria-hidden="true">{short}</span>
                     <span className="sr-only">{label}</span>
                   </dt>
                   <dd className="flex flex-wrap items-baseline gap-x-1 pb-0.5 tabular-nums">
-                    <span className="text-sm leading-none font-bold">{value}</span>
+                    <span className="text-sm leading-none font-bold text-[#09090B] dark:text-[#FAFAFA]">
+                      {value}
+                    </span>
                     {stat.delta !== 0 && (
-                      <span className={`text-[10px] leading-none font-bold ${stat.delta > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      <span
+                        className={`text-[10px] leading-none font-bold ${
+                          stat.delta > 0
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-rose-700 dark:text-rose-400'
+                        }`}
+                      >
                         {stat.delta > 0 ? `+${stat.delta}` : stat.delta}
                       </span>
                     )}
                   </dd>
-                  <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-white/10">
-                    <span className="block h-full bg-white" style={{ width: `${barWidth}%` }} />
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-[#E4E4E7] dark:bg-[#27272A]"
+                  >
+                    <span
+                      className="block h-full bg-[#09090B] dark:bg-[#FAFAFA]"
+                      style={{ width: `${barWidth}%` }}
+                    />
                   </span>
                 </div>
               );
@@ -472,30 +581,39 @@ export function WarzoneLoadoutCard({
           </dl>
         </div>
 
+        {/* Spotlight Primary Actions */}
         {spotlight && (
           <div className="spotlight-actions flex flex-wrap items-center gap-2">
             {loadout.gunsmithCode ? (
               <button
                 type="button"
                 onClick={handleCopy}
-                className="btn-tactical glass-primary inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold"
+                className="btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#09090B] px-4 text-sm font-semibold text-white hover:bg-[#27272A] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
               >
                 <CopyIcon className="size-4" />
-                {copied ? 'Copied' : 'Copy Gunsmith Code'}
+                <span>{copied ? 'Copied' : 'Copy Gunsmith Code'}</span>
               </button>
             ) : (
-              <span className="text-xs text-white/55">No share code attached</span>
+              <span className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
+                No share code attached
+              </span>
             )}
-            {likeButton}
+            {likeButtonSurface}
           </div>
         )}
 
-        <footer className="mt-auto flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-white/10 pt-2 sm:min-h-8">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-white/60">
-            <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-medium text-white/75">{loadout.playstyle}</span>
-            <span className="hidden sm:inline">{loadout.weaponClass}</span>
-            <time dateTime={loadout.createdAt} suppressHydrationWarning>{relativeTime(loadout.createdAt)}</time>
+        {/* Footer Metadata & Report Control */}
+        <footer className="mt-auto flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-[#E4E4E7] pt-2 dark:border-[#27272A]">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
+            <span className="rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-2 py-0.5 font-semibold text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
+              {loadout.playstyle}
+            </span>
+            <span className="font-mono-num hidden sm:inline">{loadout.weaponClass}</span>
+            <time dateTime={loadout.createdAt} suppressHydrationWarning>
+              {relativeTime(loadout.createdAt)}
+            </time>
           </div>
+
           {confirmingReport && !reported ? (
             <div className="flex shrink-0 items-center gap-1.5">
               <button
@@ -504,7 +622,7 @@ export function WarzoneLoadoutCard({
                   setConfirmingReport(false);
                   onReport(loadout.id);
                 }}
-                className="btn-tactical min-h-9 rounded-full bg-rose-400/15 px-3 py-1.5 text-xs font-semibold text-rose-300 sm:min-h-0 sm:px-2.5"
+                className="btn-tactile min-h-11 rounded-lg border border-rose-300 bg-rose-50 px-3 text-xs font-semibold text-rose-800 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-950/60 dark:text-rose-300"
               >
                 Report?
               </button>
@@ -512,7 +630,7 @@ export function WarzoneLoadoutCard({
                 type="button"
                 onClick={() => setConfirmingReport(false)}
                 aria-label="Cancel report"
-                className="btn-tactical glass-pill grid size-9 place-items-center rounded-full text-white/70 sm:size-7"
+                className="btn-tactile inline-flex size-11 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] text-[#52525B] hover:border-[#A1A1AA] hover:text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
               >
                 <X className="size-3.5" />
               </button>
@@ -523,10 +641,14 @@ export function WarzoneLoadoutCard({
               onClick={() => setConfirmingReport(true)}
               disabled={reported}
               aria-label={reported ? 'Reported for review' : 'Report loadout'}
-              className={`btn-tactical inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] sm:min-h-7 sm:px-2 ${reported ? 'text-rose-300' : 'text-white/55 hover:bg-white/5 hover:text-white'}`}
+              className={`btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium ${
+                reported
+                  ? 'text-rose-700 dark:text-rose-400'
+                  : 'text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]'
+              }`}
             >
-              <Flag className="size-3" />
-              {reported ? 'Reported' : 'Report'}
+              <Flag className="size-3.5" />
+              <span>{reported ? 'Reported' : 'Report'}</span>
             </button>
           )}
         </footer>

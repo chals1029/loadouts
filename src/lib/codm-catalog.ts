@@ -697,7 +697,7 @@ export const CODM_WEAPONS: WeaponCatalogItem[] = [
     weaponClass: 'Sniper',
     mpTier: 'OFF',
     brTier: 'S',
-    metaNote: 'NEW — Heavy semi-auto .50 cal anti-materiel sniper with brutal stopping power and rapid follow-up shots.',
+    metaNote: 'NEW: Heavy semi-auto .50 cal anti-materiel sniper with brutal stopping power and rapid follow-up shots.',
     baseStats: { damage: 92, fireRate: 42, accuracy: 73, mobility: 42, range: 96, control: 42 },
   },
   {

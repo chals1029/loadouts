@@ -31,6 +31,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { copyTextWithFallback } from '@/components/WarzoneLoadoutCard';
 import {
   formatLoadoutSubtitle,
@@ -77,7 +78,7 @@ function maskHash(hash: string | null): string | null {
   if (!hash) return null;
   const trimmed = hash.trim();
   if (trimmed.length <= 12) return trimmed;
-  return `${trimmed.slice(0, 12)}…`;
+  return `${trimmed.slice(0, 12)}...`;
 }
 
 function normalizeSearch(value: string): string {
@@ -86,12 +87,12 @@ function normalizeSearch(value: string): string {
 
 function tierButtonClass(tier: MetaTierSetting, active: boolean): string {
   if (!active) {
-    return 'border-transparent text-[#A3A3AD] hover:text-[#FAFAFA]';
+    return 'border-transparent text-[#52525B] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]';
   }
-  if (tier === 'S') {
-    return 'border-white/45 bg-white/14 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]';
+  if (tier === 'OFF') {
+    return 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/45 dark:bg-rose-950/70 dark:text-rose-200';
   }
-  return 'border-[#F87171]/45 bg-[#F87171]/16 text-[#FCA5A5] shadow-[inset_0_1px_0_rgba(248,113,113,0.22)]';
+  return 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]';
 }
 
 export default function AdminModerationPage() {
@@ -506,7 +507,6 @@ export default function AdminModerationPage() {
     setActionError(null);
     markSlugBusy(weapon.slug, true);
 
-    // Optimistic update
     const prevWeapon = weapon;
     setWeapons((prev) =>
       prev.map((w) =>
@@ -562,7 +562,6 @@ export default function AdminModerationPage() {
       flashSlugSaved(weapon.slug);
     } catch (err) {
       if (requestSeqRef.current !== seqAtStart) return;
-      // Roll back optimistic state
       setWeapons((prev) => prev.map((w) => (w.slug === prevWeapon.slug ? prevWeapon : w)));
       setActionError(err instanceof Error ? err.message : 'Meta update failed.');
     } finally {
@@ -689,6 +688,8 @@ export default function AdminModerationPage() {
     if (ok) {
       setCopiedId(item.id);
       window.setTimeout(() => setCopiedId(null), 1600);
+    } else {
+      setActionError('Could not copy Gunsmith code. Please copy manually.');
     }
   }
 
@@ -758,74 +759,78 @@ export default function AdminModerationPage() {
   }, [weapons, metaSearch, overriddenOnly]);
 
   return (
-    <div className="min-h-dvh pb-16">
-      {/* Sticky Liquid Glass Header */}
-      <header className="glass-header safe-top sticky top-0 z-30">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-3 py-3 sm:px-6">
+    <div className="min-h-dvh bg-[#FFFFFF] pb-16 text-[#09090B] dark:bg-[#09090B] dark:text-[#FAFAFA]">
+      {/* Crisp Flat Editorial Sticky Header */}
+      <header className="safe-header sticky top-0 z-30 border-b border-[#E4E4E7] bg-[#FFFFFF] dark:border-[#27272A] dark:bg-[#09090B]">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Link
               href="/"
-              className="btn-tactical glass-pill inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#FAFAFA]"
+              className="btn-tactile inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA] dark:hover:border-[#52525B]"
             >
               <ArrowLeft className="size-3.5" />
               <span className="hidden sm:inline">Back to Hub</span>
               <span className="sm:hidden">Hub</span>
             </Link>
+
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-white/40 bg-white/14 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
                 <ShieldCheck className="size-4" />
               </span>
               <div className="min-w-0">
-                <h1 className="font-display truncate text-balance text-sm font-bold tracking-tight text-[#FAFAFA] uppercase sm:text-base">
+                <h1 className="font-display truncate text-balance text-sm font-bold tracking-tight text-[#09090B] uppercase dark:text-[#FAFAFA] sm:text-base">
                   Moderation Console
                 </h1>
-                <p className="font-mono-num hidden text-[10px] tracking-[0.16em] text-[#A3A3AD] uppercase sm:block">
-                  CODM LOADOUTS // ADMIN GATE
+                <p className="font-mono-num hidden text-[10px] tracking-[0.14em] text-[#52525B] uppercase dark:text-[#A1A1AA] sm:block">
+                  CODM LOADOUTS / ADMIN GATE
                 </p>
               </div>
             </div>
           </div>
 
-          {activeKey && (
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                aria-label="Refresh loadouts"
-                onClick={() => void fetchAdminData(activeKey, true)}
-                disabled={refreshing}
-                className="btn-tactical glass-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#FAFAFA] disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">Refresh</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleLock}
-                className="btn-tactical inline-flex items-center gap-1.5 rounded-xl border border-[#F87171]/40 bg-[#F87171]/12 px-3 py-1.5 text-xs font-semibold text-[#F87171] hover:bg-[#F87171]/22"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                <span>Lock</span>
-              </button>
-            </div>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            <ThemeToggle />
+
+            {activeKey && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Refresh loadouts"
+                  onClick={() => void fetchAdminData(activeKey, true)}
+                  disabled={refreshing}
+                  className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] disabled:opacity-50 dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA] dark:hover:border-[#52525B]"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                  <span className="hidden sm:inline">Refresh</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLock}
+                  className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 text-xs font-semibold text-rose-800 hover:bg-rose-100 dark:border-rose-500/45 dark:bg-rose-950/60 dark:text-rose-200 dark:hover:bg-rose-950"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Lock</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-3 pt-6 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
         {!activeKey ? (
-          <section className="glass-modal modal-panel mx-auto mt-8 max-w-md overflow-hidden rounded-2xl">
-            <div className="h-[2px] w-full bg-gradient-to-r from-white via-white/35 to-transparent" />
+          <section className="modal-panel mx-auto mt-8 max-w-md overflow-hidden rounded-2xl border border-[#E4E4E7] bg-[#FFFFFF] dark:border-[#27272A] dark:bg-[#111114]">
             <div className="p-5 sm:p-6">
               <div className="flex items-center gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/38 bg-white/14 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
                   <KeyRound className="size-5" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="font-display text-balance text-lg font-bold tracking-tight text-[#FAFAFA] uppercase">
+                  <h2 className="font-display text-balance text-lg font-bold tracking-tight text-[#09090B] uppercase dark:text-[#FAFAFA]">
                     Admin Access Required
                   </h2>
-                  <p className="text-pretty text-xs text-[#A3A3AD]">
-                    Enter <code className="font-mono-num text-[#FAFAFA]">ADMIN_SECRET_KEY</code> to
+                  <p className="text-pretty text-xs text-[#52525B] dark:text-[#A1A1AA]">
+                    Enter <code className="font-mono-num text-[#09090B] dark:text-[#FAFAFA]">ADMIN_SECRET_KEY</code> to
                     moderate builds, pick meta tiers, and manage bans.
                   </p>
                 </div>
@@ -835,7 +840,7 @@ export default function AdminModerationPage() {
                 <div>
                   <label
                     htmlFor="admin-secret-input"
-                    className="mb-1.5 block text-xs font-semibold text-[#FAFAFA]"
+                    className="mb-1.5 block text-xs font-semibold text-[#09090B] dark:text-[#FAFAFA]"
                   >
                     Admin Secret Key
                   </label>
@@ -847,13 +852,13 @@ export default function AdminModerationPage() {
                       onChange={(e) => setAdminKeyInput(e.target.value)}
                       placeholder="Enter secret key..."
                       autoComplete="current-password"
-                      className="font-mono-num glass-input w-full rounded-xl py-2.5 pr-10 pl-3 text-sm placeholder:text-[#8E8E98] focus:outline-none"
+                      className="font-mono-num min-h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] py-2 pr-10 pl-3 text-base text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:bg-[#FFFFFF] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] sm:text-sm"
                     />
                     <button
                       type="button"
                       onClick={() => setShowKey((s) => !s)}
                       aria-label={showKey ? 'Hide admin key' : 'Show admin key'}
-                      className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-[#A3A3AD] hover:text-[#FAFAFA]"
+                      className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-[#52525B] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
                     >
                       {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -863,7 +868,7 @@ export default function AdminModerationPage() {
                 {authError && (
                   <div
                     role="alert"
-                    className="flex items-center gap-2 rounded-xl border border-[#F87171]/40 bg-[#F87171]/12 px-3 py-2 text-xs text-[#F87171]"
+                    className="flex items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 dark:border-rose-500/45 dark:bg-rose-950/60 dark:text-rose-200"
                   >
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <span>{authError}</span>
@@ -873,12 +878,12 @@ export default function AdminModerationPage() {
                 <button
                   type="submit"
                   disabled={unlocking}
-                  className="btn-tactical font-display inline-flex w-full items-center justify-center gap-2 rounded-xl glass-primary px-4 py-2.5 text-sm font-bold tracking-wider uppercase disabled:opacity-50"
+                  className="btn-tactile font-display inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#09090B] px-4 py-2.5 text-sm font-bold tracking-wide text-white uppercase hover:bg-[#27272A] disabled:opacity-50 dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
                 >
                   {unlocking ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Verifying...
+                      <span>Verifying...</span>
                     </>
                   ) : (
                     'Unlock Console'
@@ -891,7 +896,7 @@ export default function AdminModerationPage() {
           <div className="space-y-4">
             {/* Dev fallback key notice */}
             {usingDevFallbackKey && (
-              <div className="glass-panel flex items-start gap-2.5 rounded-2xl border-[#F5A623]/38 bg-[#F5A623]/[0.08] px-4 py-3 text-xs text-[#F5A623]">
+              <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
                   Running with development fallback key (
@@ -905,19 +910,13 @@ export default function AdminModerationPage() {
             {/* Compact System Status Strip */}
             <section
               aria-label="System status"
-              className="glass-dock flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-4 py-2.5"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-4 py-2.5 dark:border-[#27272A] dark:bg-[#111114]"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono-num text-[10px] font-semibold tracking-wider text-[#8E8E98] uppercase">
+                <span className="font-mono-num text-[10px] font-semibold tracking-wider text-[#52525B] uppercase dark:text-[#A1A1AA]">
                   System Status
                 </span>
-                <span
-                  className={`font-mono-num inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold ${
-                    storageMode === 'supabase'
-                      ? 'border-white/25 bg-white/[0.07] text-[#E4E4E7]'
-                      : 'border-white/14 bg-white/[0.05] text-[#FAFAFA]'
-                  }`}
-                >
+                <span className="font-mono-num inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 py-1 text-xs font-semibold text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
                   <Database className="size-3.5 shrink-0" />
                   <span>
                     Storage:{' '}
@@ -925,16 +924,10 @@ export default function AdminModerationPage() {
                       ? 'Supabase Live'
                       : storageMode === 'local'
                         ? 'Local Vault'
-                        : 'Checking…'}
+                        : 'Checking...'}
                   </span>
                 </span>
-                <span
-                  className={`font-mono-num inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold ${
-                    visionConfigured
-                      ? 'border-white/25 bg-white/[0.07] text-[#E4E4E7]'
-                      : 'border-white/14 bg-white/[0.05] text-[#A3A3AD]'
-                  }`}
-                >
+                <span className="font-mono-num inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 py-1 text-xs font-semibold text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
                   <ScanLine className="size-3.5 shrink-0" />
                   <span>
                     Gemini Vision:{' '}
@@ -942,7 +935,7 @@ export default function AdminModerationPage() {
                       ? 'Active'
                       : visionConfigured === false
                         ? 'Off'
-                        : 'Checking…'}
+                        : 'Checking...'}
                   </span>
                 </span>
               </div>
@@ -951,50 +944,54 @@ export default function AdminModerationPage() {
                 type="button"
                 onClick={() => void fetchAdminData(activeKey, true)}
                 disabled={refreshing}
-                className="btn-tactical glass-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-medium text-[#FAFAFA] disabled:opacity-50"
+                className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] disabled:opacity-50 dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B]"
               >
                 <RefreshCw className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
                 <span>Refresh Status</span>
               </button>
             </section>
 
-            {/* 4-Card Glass KPI Strip */}
-            <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4">
-              <div className="glass-panel rounded-2xl p-3.5 sm:p-4">
-                <div className="font-mono-num text-[10px] tracking-wider text-[#A3A3AD] uppercase">
+            {/* 4-Card Editorial KPI Strip */}
+            <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+              <div className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111114]">
+                <div className="font-mono-num text-[10px] font-semibold tracking-wider text-[#52525B] uppercase dark:text-[#A1A1AA]">
                   Total Loadouts
                 </div>
-                <div className="font-mono-num mt-1 text-xl font-bold text-[#FAFAFA] sm:text-2xl">
+                <div className="font-mono-num mt-1 text-2xl font-bold text-[#09090B] dark:text-[#FAFAFA]">
                   {kpis.total}
                 </div>
               </div>
-              <div className="glass-panel rounded-2xl border-[#F87171]/30 p-3.5 sm:p-4">
-                <div className="font-mono-num text-[10px] tracking-wider text-[#A3A3AD] uppercase">
+              <div className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111114]">
+                <div className="font-mono-num text-[10px] font-semibold tracking-wider text-[#52525B] uppercase dark:text-[#A1A1AA]">
                   Reported
                 </div>
                 <div
-                  className={`font-mono-num mt-1 text-xl font-bold sm:text-2xl ${
-                    kpis.reported > 0 ? 'text-[#F87171]' : 'text-[#FAFAFA]'
+                  className={`font-mono-num mt-1 text-2xl font-bold ${
+                    kpis.reported > 0
+                      ? 'text-rose-700 dark:text-rose-400'
+                      : 'text-[#09090B] dark:text-[#FAFAFA]'
                   }`}
                 >
                   {kpis.reported}
                 </div>
               </div>
-              <div className="glass-panel rounded-2xl border-white/30 p-3.5 sm:p-4">
-                <div className="font-mono-num text-[10px] tracking-wider text-[#A3A3AD] uppercase">
+              <div className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111114]">
+                <div className="font-mono-num text-[10px] font-semibold tracking-wider text-[#52525B] uppercase dark:text-[#A1A1AA]">
                   S-Tier Meta
                 </div>
-                <div className="font-mono-num mt-1 text-xl font-bold text-white sm:text-2xl">
+                <div className="font-mono-num mt-1 text-2xl font-bold text-[#09090B] dark:text-[#FAFAFA]">
                   {kpis.sTierMeta}
                 </div>
               </div>
-              <div className="glass-panel rounded-2xl border-[#F87171]/30 p-3.5 sm:p-4">
-                <div className="font-mono-num text-[10px] tracking-wider text-[#A3A3AD] uppercase">
+              <div className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111114]">
+                <div className="font-mono-num text-[10px] font-semibold tracking-wider text-[#52525B] uppercase dark:text-[#A1A1AA]">
                   Banned Devices
                 </div>
                 <div
-                  className={`font-mono-num mt-1 text-xl font-bold sm:text-2xl ${
-                    kpis.bannedCount > 0 ? 'text-[#F87171]' : 'text-[#FAFAFA]'
+                  className={`font-mono-num mt-1 text-2xl font-bold ${
+                    kpis.bannedCount > 0
+                      ? 'text-rose-700 dark:text-rose-400'
+                      : 'text-[#09090B] dark:text-[#FAFAFA]'
                   }`}
                 >
                   {kpis.bannedCount}
@@ -1002,30 +999,30 @@ export default function AdminModerationPage() {
               </div>
             </section>
 
-            {/* 3-Tab Liquid Glass Switcher */}
+            {/* 3-Tab Switcher */}
             <div
               role="tablist"
               aria-label="Admin sections"
-              className="glass-dock grid grid-cols-3 gap-1.5 rounded-2xl p-1.5 sm:inline-grid sm:w-auto"
+              className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-1.5 dark:border-[#27272A] dark:bg-[#111114] sm:inline-grid sm:w-auto"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'loadouts'}
                 onClick={() => setActiveTab('loadouts')}
-                className={`btn-tactical font-display inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold tracking-wider uppercase sm:px-4 ${
+                className={`btn-tactile font-display inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold tracking-wider uppercase sm:px-4 ${
                   activeTab === 'loadouts'
-                    ? 'glass-primary'
-                    : 'text-[#A3A3AD] hover:bg-white/[0.05] hover:text-[#FAFAFA]'
+                    ? 'bg-[#09090B] text-white dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                    : 'text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]'
                 }`}
               >
                 <Layers className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">Loadouts</span>
                 <span
-                  className={`font-mono-num hidden rounded-md px-1.5 py-0.2 text-[10px] sm:inline ${
+                  className={`font-mono-num hidden rounded px-1.5 py-0.2 text-[10px] sm:inline ${
                     activeTab === 'loadouts'
-                      ? 'bg-black/15 text-black'
-                      : 'bg-white/[0.08] text-[#FAFAFA]/85'
+                      ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#09090B]'
+                      : 'bg-[#E4E4E7] text-[#09090B] dark:bg-[#27272A] dark:text-[#FAFAFA]'
                   }`}
                 >
                   {kpis.total}
@@ -1037,20 +1034,20 @@ export default function AdminModerationPage() {
                 role="tab"
                 aria-selected={activeTab === 'meta'}
                 onClick={() => setActiveTab('meta')}
-                className={`btn-tactical font-display inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold tracking-wider uppercase sm:px-4 ${
+                className={`btn-tactile font-display inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold tracking-wider uppercase sm:px-4 ${
                   activeTab === 'meta'
-                    ? 'glass-primary'
-                    : 'text-[#A3A3AD] hover:bg-white/[0.05] hover:text-[#FAFAFA]'
+                    ? 'bg-[#09090B] text-white dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                    : 'text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]'
                 }`}
               >
                 <Flame className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">Meta Picker</span>
                 {kpis.overriddenCount > 0 && (
                   <span
-                    className={`font-mono-num hidden rounded-md px-1.5 py-0.2 text-[10px] sm:inline ${
+                    className={`font-mono-num hidden rounded px-1.5 py-0.2 text-[10px] sm:inline ${
                       activeTab === 'meta'
-                        ? 'bg-black/15 text-black'
-                        : 'bg-white/16 text-white'
+                        ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#09090B]'
+                        : 'bg-[#E4E4E7] text-[#09090B] dark:bg-[#27272A] dark:text-[#FAFAFA]'
                     }`}
                   >
                     {kpis.overriddenCount}
@@ -1063,21 +1060,21 @@ export default function AdminModerationPage() {
                 role="tab"
                 aria-selected={activeTab === 'bans'}
                 onClick={() => setActiveTab('bans')}
-                className={`btn-tactical font-display inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold tracking-wider uppercase sm:px-4 ${
+                className={`btn-tactile font-display inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold tracking-wider uppercase sm:px-4 ${
                   activeTab === 'bans'
-                    ? 'glass-primary'
-                    : 'text-[#A3A3AD] hover:bg-white/[0.05] hover:text-[#FAFAFA]'
+                    ? 'bg-[#09090B] text-white dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                    : 'text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]'
                 }`}
               >
                 <ShieldBan className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">Banned Devices</span>
                 <span
-                  className={`font-mono-num hidden rounded-md px-1.5 py-0.2 text-[10px] sm:inline ${
+                  className={`font-mono-num hidden rounded px-1.5 py-0.2 text-[10px] sm:inline ${
                     activeTab === 'bans'
-                      ? 'bg-black/15 text-black'
+                      ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#09090B]'
                       : kpis.bannedCount > 0
-                        ? 'bg-[#F87171]/20 text-[#F87171]'
-                        : 'bg-white/[0.08] text-[#FAFAFA]/85'
+                        ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200'
+                        : 'bg-[#E4E4E7] text-[#09090B] dark:bg-[#27272A] dark:text-[#FAFAFA]'
                   }`}
                 >
                   {kpis.bannedCount}
@@ -1088,14 +1085,14 @@ export default function AdminModerationPage() {
             {actionError && (
               <div
                 role="alert"
-                className="glass-panel flex items-center justify-between gap-2 rounded-2xl border-[#F87171]/40 bg-[#F87171]/10 px-4 py-2.5 text-xs text-[#F87171]"
+                className="flex items-center justify-between gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-500/45 dark:bg-rose-950/60 dark:text-rose-200"
               >
                 <span>{actionError}</span>
                 <button
                   type="button"
                   onClick={() => setActionError(null)}
                   aria-label="Dismiss error"
-                  className="rounded p-0.5 hover:text-white"
+                  className="rounded p-0.5 hover:opacity-75"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -1107,11 +1104,11 @@ export default function AdminModerationPage() {
             {/* ============================================================== */}
             {activeTab === 'loadouts' && (
               <div className="space-y-4">
-                <div className="glass-dock flex flex-col gap-3 rounded-2xl p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3.5 dark:border-[#27272A] dark:bg-[#111114] sm:flex-row sm:items-center sm:justify-between">
                   <div
                     role="group"
                     aria-label="Moderation filter"
-                    className="glass-recess inline-flex rounded-xl p-1"
+                    className="inline-flex rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] p-1 dark:border-[#27272A] dark:bg-[#18181B]"
                   >
                     {(
                       [
@@ -1125,10 +1122,10 @@ export default function AdminModerationPage() {
                         type="button"
                         aria-pressed={filter === t.id}
                         onClick={() => setFilter(t.id)}
-                        className={`btn-tactical font-mono-num flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold sm:flex-initial ${
+                        className={`btn-tactile font-mono-num flex-1 rounded-md px-3 py-1.5 text-xs font-semibold sm:flex-initial ${
                           filter === t.id
-                            ? 'glass-primary'
-                            : 'text-[#A3A3AD] hover:text-[#FAFAFA]'
+                            ? 'bg-[#09090B] text-white dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                            : 'text-[#52525B] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]'
                         }`}
                       >
                         {t.label}
@@ -1137,21 +1134,21 @@ export default function AdminModerationPage() {
                   </div>
 
                   <div className="relative w-full sm:max-w-xs">
-                    <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#A3A3AD]" />
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A] dark:text-[#A1A1AA]" />
                     <input
                       type="search"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Filter weapon, creator, UID, code..."
                       aria-label="Filter moderation list"
-                      className="glass-input w-full rounded-xl py-1.5 pr-8 pl-8 text-xs placeholder:text-[#8E8E98] focus:outline-none"
+                      className="min-h-10 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] py-1.5 pr-8 pl-8 text-sm text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] sm:text-xs"
                     />
                     {search && (
                       <button
                         type="button"
                         onClick={() => setSearch('')}
                         aria-label="Clear search"
-                        className="absolute top-1/2 right-2 -translate-y-1/2 text-[#A3A3AD] hover:text-[#FAFAFA]"
+                        className="absolute top-1/2 right-2 -translate-y-1/2 text-[#52525B] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -1160,8 +1157,8 @@ export default function AdminModerationPage() {
                 </div>
 
                 {filteredLoadouts.length === 0 ? (
-                  <div className="glass-panel rounded-2xl border-dashed border-white/18 p-10 text-center">
-                    <p className="text-pretty text-sm text-[#A3A3AD]">
+                  <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-[#FAFAFA] p-10 text-center dark:border-[#3F3F46] dark:bg-[#111114]">
+                    <p className="text-pretty text-sm text-[#52525B] dark:text-[#A1A1AA]">
                       No loadouts match this moderation view.
                     </p>
                     {(filter !== 'all' || search.trim()) && (
@@ -1171,7 +1168,7 @@ export default function AdminModerationPage() {
                           setFilter('all');
                           setSearch('');
                         }}
-                        className="btn-tactical glass-pill mt-3 rounded-xl px-3.5 py-1.5 text-xs font-semibold text-[#FAFAFA] hover:border-white/45 hover:text-white"
+                        className="btn-tactile mt-3 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3.5 py-2 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
                       >
                         Show All Loadouts
                       </button>
@@ -1193,17 +1190,17 @@ export default function AdminModerationPage() {
                       return (
                         <article
                           key={item.id}
-                          className={`glass-card flex flex-col gap-3 rounded-2xl p-3.5 sm:flex-row sm:items-center sm:justify-between ${
+                          className={`flex flex-col gap-3 rounded-2xl border bg-[#FFFFFF] p-4 dark:bg-[#111114] sm:flex-row sm:items-center sm:justify-between ${
                             item.reports > 0
-                              ? 'border-[#F87171]/40'
+                              ? 'border-rose-300 dark:border-rose-500/45'
                               : item.isFeaturedMeta
-                                ? 'border-white/32'
-                                : ''
+                                ? 'border-[#09090B] dark:border-[#FAFAFA]/40'
+                                : 'border-[#E4E4E7] dark:border-[#27272A]'
                           }`}
                         >
-                          {/* Left: Full-Frame Recessed Thumbnail + Metadata */}
+                          {/* Left: Full-Frame Thumbnail + Metadata */}
                           <div className="flex min-w-0 flex-1 items-start gap-3">
-                            <div className="glass-recess flex h-12 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black">
+                            <div className="flex h-12 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#E4E4E7] bg-[#09090B] dark:border-[#27272A]">
                               {previewUrl ? (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img
@@ -1212,7 +1209,7 @@ export default function AdminModerationPage() {
                                   className="h-full w-full object-contain"
                                 />
                               ) : (
-                                <Crosshair className="h-4 w-4 text-[#8E8E98]" />
+                                <Crosshair className="h-4 w-4 text-[#A1A1AA]" />
                               )}
                             </div>
 
@@ -1220,7 +1217,7 @@ export default function AdminModerationPage() {
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span
                                   title={modeMeta.label}
-                                  className="font-display inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase border-white/18 bg-black/45 text-white"
+                                  className="font-mono-num inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.5 text-[10px] font-bold text-[#09090B] uppercase dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
                                 >
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
                                   <img
@@ -1233,28 +1230,30 @@ export default function AdminModerationPage() {
                                 {mpSubMeta && (
                                   <span
                                     title={mpSubMeta.label}
-                                    className="font-mono-num inline-flex items-center gap-1.5 rounded-md border border-white/16 bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold text-[#FAFAFA]"
+                                    className="font-mono-num inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.5 text-[10px] font-semibold text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
                                   >
-                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img
-                                      src={mpSubMeta.icon}
-                                      alt=""
-                                      className="h-3 w-auto shrink-0 object-contain"
-                                    />
+                                    <span className="inline-flex shrink-0 items-center justify-center rounded bg-[#18181B] px-1 py-0.5 dark:bg-transparent dark:p-0">
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img
+                                        src={mpSubMeta.icon}
+                                        alt=""
+                                        className="h-3 w-auto shrink-0 object-contain"
+                                      />
+                                    </span>
                                     {mpSubMeta.shortLabel}
                                   </span>
                                 )}
-                                <span className="font-mono-num rounded-md border border-white/12 bg-white/[0.045] px-1.5 py-0.5 text-[10px] text-[#FAFAFA] uppercase">
+                                <span className="font-mono-num rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.5 text-[10px] font-medium text-[#52525B] uppercase dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]">
                                   {item.weaponClass}
                                 </span>
                                 {item.isFeaturedMeta && (
-                                  <span className="font-mono-num inline-flex items-center gap-1 rounded-md border border-white/40 bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-white uppercase">
-                                    <Star className="h-2.5 w-2.5 fill-current text-[#F5A623]" />
+                                  <span className="font-mono-num inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 uppercase dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-300">
+                                    <Star className="h-2.5 w-2.5 fill-current" />
                                     Featured Meta
                                   </span>
                                 )}
                                 {item.reports > 0 && (
-                                  <span className="font-mono-num inline-flex items-center gap-1 rounded-md border border-[#F87171]/40 bg-[#F87171]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#F87171] uppercase">
+                                  <span className="font-mono-num inline-flex items-center gap-1 rounded-md border border-rose-300 bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-800 uppercase dark:border-rose-500/40 dark:bg-rose-950/60 dark:text-rose-200">
                                     <Flag className="h-2.5 w-2.5" />
                                     {item.reports} {item.reports === 1 ? 'Report' : 'Reports'}
                                   </span>
@@ -1262,16 +1261,20 @@ export default function AdminModerationPage() {
                               </div>
 
                               <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
-                                <h2 className="font-display truncate text-balance text-base font-bold tracking-tight text-[#FAFAFA] uppercase">
+                                <h2 className="font-display truncate text-balance text-base font-bold tracking-tight text-[#09090B] uppercase dark:text-[#FAFAFA]">
                                   {item.weaponName}
                                 </h2>
-                                {subtitle && <span className="truncate text-xs text-[#A3A3AD]">{subtitle}</span>}
+                                {subtitle && (
+                                  <span className="truncate text-xs text-[#52525B] dark:text-[#A1A1AA]">
+                                    {subtitle}
+                                  </span>
+                                )}
                               </div>
 
-                              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#A3A3AD]">
+                              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
                                 <span>by {item.creatorName}</span>
                                 {item.creatorUid && (
-                                  <span className="font-mono-num text-[10px] text-[#8E8E98]">
+                                  <span className="font-mono-num text-[10px]">
                                     UID {item.creatorUid}
                                   </span>
                                 )}
@@ -1280,7 +1283,7 @@ export default function AdminModerationPage() {
                                     href={`https://www.tiktok.com/@${encodeURIComponent(item.tiktokHandle)}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="font-mono-num text-[10px] text-[#A3A3AD] hover:text-[#FAFAFA]"
+                                    className="font-mono-num text-[10px] hover:text-[#09090B] dark:hover:text-[#FAFAFA]"
                                   >
                                     TT @{item.tiktokHandle}
                                   </a>
@@ -1290,21 +1293,23 @@ export default function AdminModerationPage() {
                                     href={`https://www.instagram.com/${encodeURIComponent(item.instagramHandle)}/`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="font-mono-num text-[10px] text-[#A3A3AD] hover:text-[#FAFAFA]"
+                                    className="font-mono-num text-[10px] hover:text-[#09090B] dark:hover:text-[#FAFAFA]"
                                   >
                                     IG @{item.instagramHandle}
                                   </a>
                                 )}
-                                <span className="font-mono-num inline-flex items-center gap-1 text-[#FAFAFA]/85">
-                                  <ThumbsUp className="h-3 w-3 text-[#A3A3AD]" />
+                                <span className="font-mono-num inline-flex items-center gap-1 text-[#09090B] dark:text-[#FAFAFA]">
+                                  <ThumbsUp className="h-3 w-3 text-[#52525B] dark:text-[#A1A1AA]" />
                                   {item.upvotes}
                                 </span>
                                 {item.gunsmithCode && (
                                   <button
                                     type="button"
                                     onClick={() => void handleCopyCode(item)}
-                                    className={`btn-tactical font-mono-num inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] ${
-                                      copiedId === item.id ? 'border-white glass-primary' : 'glass-pill text-white'
+                                    className={`btn-tactile font-mono-num inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
+                                      copiedId === item.id
+                                        ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                                        : 'border-[#E4E4E7] bg-[#FAFAFA] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]'
                                     }`}
                                   >
                                     {copiedId === item.id ? (
@@ -1315,7 +1320,7 @@ export default function AdminModerationPage() {
                                     ) : (
                                       <>
                                         <Copy className="h-2.5 w-2.5" />
-                                        {item.gunsmithCode}
+                                        <span>{item.gunsmithCode}</span>
                                       </>
                                     )}
                                   </button>
@@ -1334,16 +1339,16 @@ export default function AdminModerationPage() {
                                   isFeaturedMeta: !item.isFeaturedMeta,
                                 })
                               }
-                              className={`btn-tactical inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${
+                              className={`btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold disabled:opacity-50 ${
                                 item.isFeaturedMeta
-                                  ? 'border-white/45 bg-white/15 text-white hover:bg-white/24'
-                                  : 'glass-pill text-[#FAFAFA] hover:border-white/45 hover:text-white'
+                                  ? 'border-[#09090B] bg-[#09090B] text-white hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]'
+                                  : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B]'
                               }`}
                             >
                               <Star
                                 className={`h-3.5 w-3.5 ${item.isFeaturedMeta ? 'fill-current' : ''}`}
                               />
-                              {item.isFeaturedMeta ? 'Unfeature' : 'Feature Meta'}
+                              <span>{item.isFeaturedMeta ? 'Unfeature' : 'Feature Meta'}</span>
                             </button>
 
                             {item.reports > 0 && (
@@ -1353,10 +1358,10 @@ export default function AdminModerationPage() {
                                 onClick={() =>
                                   void handlePatchLoadout(item.id, { clearReports: true })
                                 }
-                                className="btn-tactical inline-flex items-center gap-1.5 rounded-xl border border-white/35 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/18 disabled:opacity-50"
+                                className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200"
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
-                                Clear Reports
+                                <span>Clear Reports</span>
                               </button>
                             )}
 
@@ -1366,20 +1371,20 @@ export default function AdminModerationPage() {
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => void handleDeleteLoadout(item.id)}
-                                  className="btn-tactical inline-flex items-center gap-1 rounded-xl border border-[#F87171]/60 bg-[#F87171] px-3 py-1.5 text-xs font-bold text-black hover:bg-[#fca5a5] disabled:opacity-50"
+                                  className="btn-tactile inline-flex min-h-9 items-center gap-1 rounded-lg border border-rose-700 bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50 dark:border-rose-500 dark:bg-rose-500 dark:text-[#09090B]"
                                 >
                                   {isBusy ? (
                                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                   ) : (
                                     <Trash2 className="h-3.5 w-3.5" />
                                   )}
-                                  Confirm Delete
+                                  <span>Confirm Delete</span>
                                 </button>
                                 <button
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => setConfirmDeleteId(null)}
-                                  className="btn-tactical glass-pill rounded-xl px-2.5 py-1.5 text-xs text-[#FAFAFA]"
+                                  className="btn-tactile min-h-9 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 text-xs font-semibold text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
                                 >
                                   Cancel
                                 </button>
@@ -1389,10 +1394,10 @@ export default function AdminModerationPage() {
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => setConfirmDeleteId(item.id)}
-                                className="btn-tactical glass-pill inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium text-[#A3A3AD] hover:border-[#F87171]/45 hover:text-[#F87171] disabled:opacity-50"
+                                className="btn-tactile inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 text-xs font-medium text-[#52525B] hover:border-rose-300 hover:text-rose-700 disabled:opacity-50 dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:border-rose-500/45 dark:hover:text-rose-300"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
-                                Delete
+                                <span>Delete</span>
                               </button>
                             )}
                           </div>
@@ -1409,24 +1414,24 @@ export default function AdminModerationPage() {
             {/* ============================================================== */}
             {activeTab === 'meta' && (
               <div className="space-y-4">
-                <div className="glass-dock flex flex-col gap-3 rounded-2xl p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3.5 dark:border-[#27272A] dark:bg-[#111114] sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
                     <div className="relative w-full sm:max-w-xs">
-                      <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#A3A3AD]" />
+                      <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A] dark:text-[#A1A1AA]" />
                       <input
                         type="search"
                         value={metaSearch}
                         onChange={(e) => setMetaSearch(e.target.value)}
                         placeholder="Search weapon or class..."
                         aria-label="Filter weapons in Meta Picker"
-                        className="glass-input w-full rounded-xl py-1.5 pr-8 pl-8 text-xs placeholder:text-[#8E8E98] focus:outline-none"
+                        className="min-h-10 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] py-1.5 pr-8 pl-8 text-sm text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] sm:text-xs"
                       />
                       {metaSearch && (
                         <button
                           type="button"
                           onClick={() => setMetaSearch('')}
                           aria-label="Clear weapon search"
-                          className="absolute top-1/2 right-2 -translate-y-1/2 text-[#A3A3AD] hover:text-[#FAFAFA]"
+                          className="absolute top-1/2 right-2 -translate-y-1/2 text-[#52525B] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -1437,10 +1442,10 @@ export default function AdminModerationPage() {
                       type="button"
                       aria-pressed={overriddenOnly}
                       onClick={() => setOverriddenOnly((v) => !v)}
-                      className={`btn-tactical font-mono-num inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                      className={`btn-tactile font-mono-num inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
                         overriddenOnly
-                          ? 'border-white/50 bg-white/16 text-white'
-                          : 'glass-pill text-[#A3A3AD] hover:text-[#FAFAFA]'
+                          ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                          : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#52525B] hover:text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]'
                       }`}
                     >
                       Edited Only ({kpis.overriddenCount})
@@ -1455,20 +1460,20 @@ export default function AdminModerationPage() {
                           type="button"
                           disabled={resettingAllMeta}
                           onClick={() => void handleResetAllMeta()}
-                          className="btn-tactical inline-flex items-center gap-1.5 rounded-xl border border-[#F87171]/60 bg-[#F87171] px-3 py-1.5 text-xs font-bold text-black hover:bg-[#fca5a5] disabled:opacity-50"
+                          className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-700 bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50 dark:border-rose-500 dark:bg-rose-500 dark:text-[#09090B]"
                         >
                           {resettingAllMeta ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                           ) : (
                             <RotateCcw className="h-3.5 w-3.5" />
                           )}
-                          Confirm Reset All
+                          <span>Confirm Reset All</span>
                         </button>
                         <button
                           type="button"
                           disabled={resettingAllMeta}
                           onClick={() => setConfirmResetAllMeta(false)}
-                          className="btn-tactical glass-pill rounded-xl px-2.5 py-1.5 text-xs text-[#FAFAFA]"
+                          className="btn-tactile min-h-9 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 text-xs font-semibold text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
                         >
                           Cancel
                         </button>
@@ -1478,18 +1483,18 @@ export default function AdminModerationPage() {
                         type="button"
                         disabled={kpis.overriddenCount === 0}
                         onClick={() => setConfirmResetAllMeta(true)}
-                        className="btn-tactical glass-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-[#A3A3AD] hover:border-[#F87171]/45 hover:text-[#F87171] disabled:opacity-35"
+                        className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#52525B] hover:border-rose-300 hover:text-rose-700 disabled:opacity-40 dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:border-rose-500/45 dark:hover:text-rose-300"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
-                        Reset All Defaults
+                        <span>Reset All Defaults</span>
                       </button>
                     )}
                   </div>
                 </div>
 
                 {filteredWeapons.length === 0 ? (
-                  <div className="glass-panel rounded-2xl border-dashed border-white/18 p-10 text-center">
-                    <p className="text-pretty text-sm text-[#A3A3AD]">
+                  <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-[#FAFAFA] p-10 text-center dark:border-[#3F3F46] dark:bg-[#111114]">
+                    <p className="text-pretty text-sm text-[#52525B] dark:text-[#A1A1AA]">
                       No weapons match this filter.
                     </p>
                     {(metaSearch.trim() || overriddenOnly) && (
@@ -1499,7 +1504,7 @@ export default function AdminModerationPage() {
                           setMetaSearch('');
                           setOverriddenOnly(false);
                         }}
-                        className="btn-tactical glass-pill mt-3 rounded-xl px-3.5 py-1.5 text-xs font-semibold text-[#FAFAFA] hover:border-white/45 hover:text-white"
+                        className="btn-tactile mt-3 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3.5 py-2 text-xs font-semibold text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
                       >
                         Reset Weapon Filter
                       </button>
@@ -1516,31 +1521,33 @@ export default function AdminModerationPage() {
                       return (
                         <article
                           key={w.slug}
-                          className={`glass-card space-y-3 rounded-2xl p-3.5 sm:p-4 ${
-                            w.isOverridden ? 'border-white/35' : ''
+                          className={`space-y-3 rounded-2xl border bg-[#FFFFFF] p-4 dark:bg-[#111114] ${
+                            w.isOverridden
+                              ? 'border-[#09090B] dark:border-[#FAFAFA]/40'
+                              : 'border-[#E4E4E7] dark:border-[#27272A]'
                           }`}
                         >
                           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                             {/* Weapon Header */}
                             <div className="flex min-w-0 items-center justify-between gap-2 lg:justify-start">
                               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                <h2 className="font-display truncate text-balance text-base font-bold tracking-tight text-[#FAFAFA] uppercase">
+                                <h2 className="font-display truncate text-balance text-base font-bold tracking-tight text-[#09090B] uppercase dark:text-[#FAFAFA]">
                                   {w.name}
                                 </h2>
-                                <span className="font-mono-num rounded-md border border-white/12 bg-white/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-[#A3A3AD] uppercase">
+                                <span className="font-mono-num rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.5 text-[10px] font-semibold text-[#52525B] uppercase dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]">
                                   {w.weaponClass}
                                 </span>
                                 {w.isOverridden && (
-                                  <span className="font-mono-num rounded-md border border-white/40 bg-white/14 px-1.5 py-0.5 text-[10px] font-bold text-white uppercase">
+                                  <span className="font-mono-num rounded-md bg-[#09090B] px-1.5 py-0.5 text-[10px] font-bold text-white uppercase dark:bg-[#FAFAFA] dark:text-[#09090B]">
                                     Edited
                                   </span>
                                 )}
                                 {isBusy && (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#09090B] dark:text-[#FAFAFA]" />
                                 )}
                                 {!isBusy && isSaved && (
-                                  <span className="font-mono-num inline-flex items-center gap-1 text-[10px] font-semibold text-white">
-                                    <Check className="h-3 w-3 text-emerald-400" />
+                                  <span className="font-mono-num inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                    <Check className="h-3 w-3" />
                                     Saved
                                   </span>
                                 )}
@@ -1551,19 +1558,18 @@ export default function AdminModerationPage() {
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => void handleResetWeaponMeta(w.slug)}
-                                  className="btn-tactical glass-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-[#A3A3AD] hover:border-[#F87171]/45 hover:text-[#F87171] disabled:opacity-40"
+                                  className="btn-tactile inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium text-[#52525B] hover:border-rose-300 hover:text-rose-700 disabled:opacity-40 dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:border-rose-500/45 dark:hover:text-rose-300"
                                 >
                                   <RotateCcw className="h-3 w-3" />
-                                  Reset
+                                  <span>Reset</span>
                                 </button>
                               )}
                             </div>
 
                             {/* Instant MP & BR Tier Pickers */}
                             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-                              {/* MP Tier Segmented Buttons */}
                               <div className="flex items-center justify-between gap-2 sm:justify-start">
-                                <span className="font-mono-num inline-flex items-center gap-1 text-[10px] font-semibold tracking-wider text-white uppercase">
+                                <span className="font-mono-num inline-flex items-center gap-1 text-[10px] font-semibold tracking-wider text-[#09090B] uppercase dark:text-[#FAFAFA]">
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
                                   <img
                                     src={GAME_MODE_META.MP.icon}
@@ -1575,7 +1581,7 @@ export default function AdminModerationPage() {
                                 <div
                                   role="group"
                                   aria-label={`${w.name} MP Tier`}
-                                  className="glass-recess inline-flex rounded-xl p-1"
+                                  className="inline-flex rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] p-1 dark:border-[#27272A] dark:bg-[#18181B]"
                                 >
                                   {META_TIER_SETTINGS.map((tierOpt) => (
                                     <button
@@ -1588,7 +1594,7 @@ export default function AdminModerationPage() {
                                           void handlePatchMeta(w, { mpTier: tierOpt });
                                         }
                                       }}
-                                      className={`btn-tactical font-mono-num rounded-lg border px-2.5 py-1 text-[11px] font-bold uppercase disabled:opacity-50 ${tierButtonClass(
+                                      className={`btn-tactile font-mono-num rounded-md border px-2.5 py-1 text-[11px] font-bold uppercase disabled:opacity-50 ${tierButtonClass(
                                         tierOpt,
                                         w.mpTier === tierOpt
                                       )}`}
@@ -1599,9 +1605,8 @@ export default function AdminModerationPage() {
                                 </div>
                               </div>
 
-                              {/* BR Tier Segmented Buttons */}
                               <div className="flex items-center justify-between gap-2 sm:justify-start">
-                                <span className="font-mono-num inline-flex items-center gap-1 text-[10px] font-semibold tracking-wider text-white uppercase">
+                                <span className="font-mono-num inline-flex items-center gap-1 text-[10px] font-semibold tracking-wider text-[#09090B] uppercase dark:text-[#FAFAFA]">
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
                                   <img
                                     src={GAME_MODE_META.BR.icon}
@@ -1613,7 +1618,7 @@ export default function AdminModerationPage() {
                                 <div
                                   role="group"
                                   aria-label={`${w.name} BR Tier`}
-                                  className="glass-recess inline-flex rounded-xl p-1"
+                                  className="inline-flex rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] p-1 dark:border-[#27272A] dark:bg-[#18181B]"
                                 >
                                   {META_TIER_SETTINGS.map((tierOpt) => (
                                     <button
@@ -1626,7 +1631,7 @@ export default function AdminModerationPage() {
                                           void handlePatchMeta(w, { brTier: tierOpt });
                                         }
                                       }}
-                                      className={`btn-tactical font-mono-num rounded-lg border px-2.5 py-1 text-[11px] font-bold uppercase disabled:opacity-50 ${tierButtonClass(
+                                      className={`btn-tactile font-mono-num rounded-md border px-2.5 py-1 text-[11px] font-bold uppercase disabled:opacity-50 ${tierButtonClass(
                                         tierOpt,
                                         w.brTier === tierOpt
                                       )}`}
@@ -1647,7 +1652,7 @@ export default function AdminModerationPage() {
                                 void handlePatchMeta(w, { metaNote: noteDraft });
                               }
                             }}
-                            className="flex flex-col gap-2 border-t border-white/[0.08] pt-2.5 sm:flex-row sm:items-center"
+                            className="flex flex-col gap-2 border-t border-[#E4E4E7] pt-3 dark:border-[#27272A] sm:flex-row sm:items-center"
                           >
                             <label htmlFor={`meta-note-${w.slug}`} className="sr-only">
                               {w.name} meta note
@@ -1664,19 +1669,19 @@ export default function AdminModerationPage() {
                               }
                               maxLength={220}
                               placeholder="Short meta description shown in tier list..."
-                              className="glass-input min-w-0 flex-1 rounded-xl px-3 py-1.5 text-xs placeholder:text-[#8E8E98] focus:outline-none"
+                              className="min-h-9 min-w-0 flex-1 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] px-3 py-1.5 text-sm text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:bg-[#FFFFFF] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] sm:text-xs"
                             />
                             <button
                               type="submit"
                               disabled={isBusy || !noteDirty}
-                              className={`btn-tactical inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold disabled:opacity-40 ${
+                              className={`btn-tactile inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold disabled:opacity-40 ${
                                 noteDirty
-                                  ? 'border-white/50 bg-white/16 text-white hover:bg-white/24'
-                                  : 'glass-pill text-[#A3A3AD]'
+                                  ? 'border-[#09090B] bg-[#09090B] text-white hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                                  : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#52525B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]'
                               }`}
                             >
                               <Save className="h-3.5 w-3.5" />
-                              Save Note
+                              <span>Save Note</span>
                             </button>
                           </form>
                         </article>
@@ -1693,20 +1698,20 @@ export default function AdminModerationPage() {
             {activeTab === 'bans' && (
               <div className="space-y-3">
                 {bans.length === 0 ? (
-                  <div className="glass-panel flex flex-col items-center justify-center rounded-2xl border-dashed border-white/18 px-6 py-12 text-center">
-                    <div className="flex size-11 items-center justify-center rounded-2xl border border-white/35 bg-white/12 text-white">
+                  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#D4D4D8] bg-[#FAFAFA] px-6 py-12 text-center dark:border-[#3F3F46] dark:bg-[#111114]">
+                    <div className="flex size-11 items-center justify-center rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
                       <ShieldCheck className="size-5" />
                     </div>
-                    <h2 className="font-display mt-3 text-balance text-base font-bold tracking-tight text-[#FAFAFA] uppercase">
+                    <h2 className="font-display mt-3 text-balance text-base font-bold tracking-tight text-[#09090B] uppercase dark:text-[#FAFAFA]">
                       No Active Device Bans
                     </h2>
-                    <p className="mt-1 max-w-md text-pretty text-xs text-[#A3A3AD]">
+                    <p className="mt-1 max-w-md text-pretty text-xs text-[#52525B] dark:text-[#A1A1AA]">
                       Devices flagged for NSFW/sexual uploads receive an automatic 3-day upload ban and will appear here.
                     </p>
                     <button
                       type="button"
                       onClick={() => setActiveTab('loadouts')}
-                      className="btn-tactical glass-pill mt-4 rounded-xl px-3.5 py-1.5 text-xs font-semibold text-[#FAFAFA] hover:border-white/45 hover:text-white"
+                      className="btn-tactile mt-4 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3.5 py-2 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
                     >
                       Back to Loadouts Queue
                     </button>
@@ -1721,32 +1726,32 @@ export default function AdminModerationPage() {
                     return (
                       <article
                         key={ban.id}
-                        className="glass-card flex flex-col gap-3 rounded-2xl border-[#F87171]/35 p-4 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-col gap-3 rounded-2xl border border-rose-300 bg-[#FFFFFF] p-4 dark:border-rose-500/45 dark:bg-[#111114] sm:flex-row sm:items-center sm:justify-between"
                       >
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono-num inline-flex items-center gap-1 rounded-md border border-[#F87171]/40 bg-[#F87171]/15 px-2 py-0.5 text-[10px] font-bold text-[#FCA5A5] uppercase">
+                            <span className="font-mono-num inline-flex items-center gap-1 rounded-md border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800 uppercase dark:border-rose-500/40 dark:bg-rose-950/60 dark:text-rose-200">
                               <ShieldBan className="h-3 w-3" />
                               Active Ban
                             </span>
-                            <span className="font-mono-num inline-flex items-center gap-1 rounded-md border border-[#F5A623]/35 bg-[#F5A623]/12 px-2 py-0.5 text-[10px] font-semibold text-[#F5A623]">
+                            <span className="font-mono-num inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200">
                               <Clock className="h-3 w-3" />
                               {formatTimeRemaining(ban.expiresAt)}
                             </span>
                           </div>
 
-                          <p className="text-pretty text-sm font-medium text-[#FAFAFA]">
+                          <p className="text-pretty text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
                             {ban.reason}
                           </p>
 
-                          <div className="font-mono-num flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#A3A3AD]">
+                          <div className="font-mono-num flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
                             {maskedDevice && (
-                              <span className="rounded border border-white/10 bg-black/55 px-1.5 py-0.5 text-[10px] text-[#FAFAFA]/85">
+                              <span className="rounded border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.5 text-[10px] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
                                 Device: {maskedDevice}
                               </span>
                             )}
                             {maskedIp && (
-                              <span className="rounded border border-white/10 bg-black/55 px-1.5 py-0.5 text-[10px] text-[#FAFAFA]/85">
+                              <span className="rounded border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.5 text-[10px] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
                                 IP: {maskedIp}
                               </span>
                             )}
@@ -1762,20 +1767,20 @@ export default function AdminModerationPage() {
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleUnbanDevice(ban.id)}
-                                className="btn-tactical inline-flex items-center gap-1.5 rounded-xl border border-white glass-primary px-3 py-1.5 text-xs font-bold disabled:opacity-50"
+                                className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#09090B] px-3 text-xs font-semibold text-white hover:bg-[#27272A] disabled:opacity-50 dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
                               >
                                 {isBusy ? (
                                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                 ) : (
                                   <CheckCircle2 className="h-3.5 w-3.5" />
                                 )}
-                                Confirm Unban
+                                <span>Confirm Unban</span>
                               </button>
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => setConfirmUnbanId(null)}
-                                className="btn-tactical glass-pill rounded-xl px-2.5 py-1.5 text-xs text-[#FAFAFA]"
+                                className="btn-tactile min-h-9 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 text-xs font-semibold text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
                               >
                                 Cancel
                               </button>
@@ -1785,10 +1790,10 @@ export default function AdminModerationPage() {
                               type="button"
                               disabled={isBusy}
                               onClick={() => setConfirmUnbanId(ban.id)}
-                              className="btn-tactical glass-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-[#FAFAFA] hover:border-white/45 hover:text-white disabled:opacity-50"
+                              className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] disabled:opacity-50 dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B]"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
-                              Unban
+                              <span>Unban</span>
                             </button>
                           )}
                         </div>
