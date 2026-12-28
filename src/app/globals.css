@@ -2,43 +2,69 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-saira), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-gold: #F59E0B;
+  --color-gold-ink: var(--gold-ink);
+  --color-well: #09090B;
 }
 
+/* Tokens follow the nearest theme, so a .dark wrapper keeps media wells dark in light mode. */
 :root {
   color-scheme: light;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --canvas: #F8F9FB;
+  --surface: #FFFFFF;
+  --raised: #EFF1F4;
+  --line: #DCDFE5;
+  --edge: #A6ABB7;
+  --ink: #09090B;
+  --muted: #52525B;
+  --good: #047857;
+  --bad: #BE123C;
+  --gold-ink: #92400E;
+  --grid-line: rgba(9, 9, 11, 0.035);
 }
 
 .dark {
   color-scheme: dark;
+  --canvas: #09090B;
+  --surface: #111217;
+  --raised: #1A1C23;
+  --line: #27272A;
+  --edge: #52525B;
+  --ink: #FAFAFA;
+  --muted: #A1A1AA;
+  --good: #34D399;
+  --bad: #FB7185;
+  --gold-ink: #F59E0B;
+  --grid-line: rgba(255, 255, 255, 0.028);
 }
 
 html {
-  background-color: #FFFFFF;
-  color: #09090B;
+  background-color: var(--canvas);
+  color: var(--ink);
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
 }
 
-html.dark {
-  background-color: #09090B;
-  color: #FAFAFA;
-}
-
 body {
   font-family: var(--font-sans);
-  background-color: #FFFFFF;
-  color: #09090B;
+  background-color: var(--canvas);
+  color: var(--ink);
   overflow-x: hidden;
   text-rendering: optimizeLegibility;
-}
-
-html.dark body {
-  background-color: #09090B;
-  color: #FAFAFA;
 }
 
 @media (pointer: coarse) {
@@ -51,6 +77,7 @@ html.dark body {
 
 button,
 a,
+label,
 [role="button"],
 [role="tab"] {
   touch-action: manipulation;
@@ -66,7 +93,6 @@ button,
 
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.025em;
 }
 
 .font-mono-num {
@@ -74,72 +100,54 @@ button,
   font-variant-numeric: tabular-nums;
 }
 
-/* Crisp flat editorial blueprint dot grid (zero blur, zero gradients) */
-.blueprint-grid {
-  background-color: #FAFAFA;
-  background-image: radial-gradient(#D4D4D8 1px, transparent 1px);
-  background-size: 20px 20px;
+/* Fine rule grid from the in-game Gunsmith bench */
+.armory-grid {
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
-.dark .blueprint-grid {
-  background-color: #0D0D10;
-  background-image: radial-gradient(#27272A 1px, transparent 1px);
-  background-size: 20px 20px;
+/* Notched tag, reserved for S-Tier and #1 Trending */
+.notch {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
 }
 
-/* Tactile flat interactive card lift (fine pointers only, <= 150ms) */
+/* Interactive card lift (fine pointers only) */
 .card-interactive {
   transition:
-    transform 150ms ease-out,
-    border-color 150ms ease-out,
-    background-color 150ms ease-out;
+    transform 150ms var(--ease-out),
+    border-color 150ms ease-out;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .card-interactive:hover {
     transform: translateY(-2px);
-    border-color: #A1A1AA;
-  }
-
-  .dark .card-interactive:hover {
-    transform: translateY(-2px);
-    border-color: #52525B;
+    border-color: var(--edge);
   }
 }
 
-/* Tactile button press feedback (<= 150ms, explicit properties only) */
+/* Button press feedback */
 .btn-tactile {
   transition:
-    transform 130ms ease-out,
+    transform 120ms var(--ease-out),
     background-color 150ms ease-out,
     border-color 150ms ease-out,
     color 150ms ease-out;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .btn-tactile:hover:not(:disabled) {
-    transform: translateY(-1px);
-  }
 }
 
 .btn-tactile:active:not(:disabled) {
   transform: scale(0.98);
 }
 
-/* Accessible high-contrast 2px focus rings */
 :focus-visible {
-  outline: 2px solid #09090B;
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
-.dark :focus-visible {
-  outline-color: #FAFAFA;
-}
-
-/* Always-light focus ring for controls sitting on dark #09090B media wells */
-.media-well-focus:focus-visible {
-  outline: 2px solid #FAFAFA;
-  outline-offset: 2px;
+/* Dialog panels take focus from script, so they never show a ring themselves */
+[tabindex="-1"]:focus-visible {
+  outline: none;
 }
 
 /* Scrollbar utilities */
@@ -159,37 +167,8 @@ button,
 
 .mono-scroll {
   overscroll-behavior: contain;
-}
-
-.mono-scroll::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.mono-scroll::-webkit-scrollbar-track {
-  background: #F4F4F5;
-  border-radius: 9999px;
-}
-
-.mono-scroll::-webkit-scrollbar-thumb {
-  background: #D4D4D8;
-  border-radius: 9999px;
-}
-
-.mono-scroll::-webkit-scrollbar-thumb:hover {
-  background: #A1A1AA;
-}
-
-.dark .mono-scroll::-webkit-scrollbar-track {
-  background: #18181B;
-}
-
-.dark .mono-scroll::-webkit-scrollbar-thumb {
-  background: #3F3F46;
-}
-
-.dark .mono-scroll::-webkit-scrollbar-thumb:hover {
-  background: #52525B;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
 }
 
 /* Safe-area inset utilities for fixed/sticky mobile chrome */
@@ -198,22 +177,26 @@ button,
 }
 
 .safe-bottom {
-  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
 }
 
-.safe-bottom-dock {
-  bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+.safe-dock {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-.safe-sheet-bottom {
-  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+.safe-page {
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
 }
 
 .safe-toast-dock {
-  bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
 }
 
 @media (width >= 768px) {
+  .safe-page {
+    padding-bottom: 4rem;
+  }
+
   .safe-toast-dock {
     bottom: max(1rem, env(safe-area-inset-bottom, 0px));
   }
@@ -222,28 +205,6 @@ button,
 /* Clean search input cancel button override */
 .armory-search::-webkit-search-cancel-button {
   appearance: none;
-}
-
-/* Tablet layout for the #1 Trending spotlight card */
-@media (768px <= width < 1024px) {
-  .spotlight-details {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas:
-      "title attachments"
-      "creator attachments"
-      "stats actions"
-      "footer footer";
-    align-items: start;
-    column-gap: 1.25rem;
-  }
-
-  .spotlight-details .loadout-title { grid-area: title; }
-  .spotlight-details .loadout-creator { grid-area: creator; }
-  .spotlight-details .loadout-attachments { grid-area: attachments; }
-  .spotlight-details .loadout-stats { grid-area: stats; }
-  .spotlight-details .spotlight-actions { grid-area: actions; }
-  .spotlight-details footer { grid-area: footer; }
 }
 
 /* Modal, bottom sheet & toast entrances */
@@ -264,7 +225,7 @@ button,
 @keyframes modalEnter {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(6px);
+    transform: scale(0.98) translateY(6px);
   }
   to {
     opacity: 1;
@@ -290,11 +251,11 @@ button,
 @keyframes toastEnter {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.97);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
@@ -311,17 +272,21 @@ button,
   animation: scanSweep 1.5s linear infinite;
 }
 
-/* Reduced motion & high contrast safety */
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+@keyframes fadeInSimple {
+  from {
+    opacity: 0;
   }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
   .card-interactive,
   .btn-tactile {
     transition-duration: 0.01ms !important;
   }
   .card-interactive:hover,
-  .btn-tactile:hover:not(:disabled),
   .btn-tactile:active:not(:disabled) {
     transform: none !important;
   }
@@ -334,13 +299,5 @@ button,
   .animate-spin,
   .animate-pulse {
     animation: none !important;
-  }
-  @keyframes fadeInSimple {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
   }
 }

@@ -10,15 +10,23 @@ import {
   ImagePlus,
   Info,
   Loader2,
-  RefreshCw,
   ScanLine,
   ShieldBan,
   User,
   X,
 } from 'lucide-react';
 import { compressGunsmithImage, type CompressedUploadImages } from '@/lib/image-compress';
+import {
+  InstagramGlyph,
+  ModeIcon,
+  SlotGrid,
+  StatList,
+  TikTokGlyph,
+} from './armory-ui';
+import { trapTabKey } from './focusTrap';
 import { lockBodyScroll } from './scrollLock';
 import {
+  formatLoadoutSubtitle,
   GAME_MODE_META,
   MP_SUB_MODES,
   type GameMode,
@@ -34,14 +42,13 @@ interface UploadLoadoutModalProps {
   onCreated: (loadout: LoadoutRecord) => void;
 }
 
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-function getFocusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => el.offsetParent !== null || el.getClientRects().length > 0
-  );
-}
+const fieldLabel = 'mb-1.5 block text-sm font-semibold text-ink';
+const fieldIcon =
+  'pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted';
+const fieldInput =
+  'min-h-11 w-full rounded border border-line bg-canvas pr-3 pl-10 text-base text-ink placeholder:text-muted focus-visible:-outline-offset-1! sm:text-sm';
+const quietBtn =
+  'btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded border border-line px-3 text-sm font-semibold text-ink hover:border-edge hover:bg-raised disabled:opacity-60';
 
 function formatKb(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
@@ -66,31 +73,11 @@ function formatBannedUntil(iso: string | null): string | null {
   }
 }
 
-function TikTokGlyph({ className = 'h-3.5 w-3.5' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
-      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
-    </svg>
-  );
-}
-
-function InstagramGlyph({ className = 'h-3.5 w-3.5' }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-    </svg>
-  );
+/* API validation messages write ranges with a dash. The UI spells them out. */
+function readServerError(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.trim()
+    ? value.trim().replace(/\u2013/g, ' to ')
+    : fallback;
 }
 
 export function UploadLoadoutModal({
@@ -101,16 +88,17 @@ export function UploadLoadoutModal({
 }: UploadLoadoutModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
   const scanAbortRef = useRef<AbortController | null>(null);
   const scanSeqRef = useRef<number>(0);
+  const imageSeqRef = useRef<number>(0);
 
   const mpDropdownRef = useRef<HTMLDivElement>(null);
   const mpTriggerRef = useRef<HTMLButtonElement>(null);
   const mpOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const [mode, setMode] = useState<GameMode>('MP');
-  const [mpSubMode, setMpSubMode] = useState<MpSubMode>('snd');
+  const [pickedSubMode, setPickedSubMode] = useState<MpSubMode>('snd');
+  const [scannedSubMode, setScannedSubMode] = useState<MpSubMode | null>(null);
   const [mpDropdownOpen, setMpDropdownOpen] = useState<boolean>(false);
   const [mpActiveIndex, setMpActiveIndex] = useState<number>(1);
   const [autoScanOptIn, setAutoScanOptIn] = useState<boolean>(false);
@@ -136,6 +124,8 @@ export function UploadLoadoutModal({
     bannedUntil: string | null;
   } | null>(null);
 
+  // A scanned mode belongs to its screenshot, so clearing the scan restores the user's own pick
+  const mpSubMode = scannedSubMode ?? pickedSubMode;
   const selectedMpSubMode =
     MP_SUB_MODES.find((item) => item.value === mpSubMode) ?? MP_SUB_MODES[1];
 
@@ -152,12 +142,19 @@ export function UploadLoadoutModal({
     setScanning(false);
   }, [abortScanRequest]);
 
+  // Drops any compression or scan still running for an earlier screenshot
+  const cancelPendingImage = useCallback(() => {
+    imageSeqRef.current += 1;
+    setCompressing(false);
+    cancelPendingScan();
+  }, [cancelPendingScan]);
+
   const handleClose = useCallback(() => {
     if (submitting) return;
     setMpDropdownOpen(false);
-    cancelPendingScan();
+    cancelPendingImage();
     onClose();
-  }, [submitting, cancelPendingScan, onClose]);
+  }, [submitting, cancelPendingImage, onClose]);
 
   useEffect(() => {
     if (!open) {
@@ -189,87 +186,66 @@ export function UploadLoadoutModal({
     return () => window.cancelAnimationFrame(rafId);
   }, [mpDropdownOpen, mpActiveIndex]);
 
-  // Focus dialog on open, trap Tab inside dialog, Escape closes dropdown then modal, restore focus on close
+  // Focus the dialog on open and restore focus on close
   useEffect(() => {
     if (!open) return;
 
     const releaseScrollLock = lockBodyScroll();
-    previousFocusRef.current =
+    const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.focus();
 
-    const rafId = window.requestAnimationFrame(() => {
-      dialogRef.current?.focus();
-    });
+    return () => {
+      releaseScrollLock();
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [open]);
+
+  // Trap Tab inside the dialog. Escape closes the dropdown first, then the modal
+  useEffect(() => {
+    if (!open) return;
 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
+        e.preventDefault();
         if (mpDropdownOpen) {
-          e.preventDefault();
           setMpDropdownOpen(false);
           mpTriggerRef.current?.focus();
-          return;
-        }
-        if (!submitting) {
-          e.preventDefault();
+        } else {
           handleClose();
         }
-        return;
-      }
-
-      if (e.key === 'Tab' && dialogRef.current) {
-        const focusables = getFocusableElements(dialogRef.current);
-        if (focusables.length === 0) {
-          e.preventDefault();
-          dialogRef.current.focus();
-          return;
-        }
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const active = document.activeElement as HTMLElement | null;
-
-        if (e.shiftKey) {
-          if (
-            !active ||
-            active === first ||
-            !dialogRef.current.contains(active) ||
-            active === dialogRef.current
-          ) {
-            e.preventDefault();
-            last.focus();
-          }
-        } else if (!active || active === last || !dialogRef.current.contains(active)) {
-          e.preventDefault();
-          first.focus();
-        }
+      } else if (dialogRef.current) {
+        trapTabKey(e, dialogRef.current);
       }
     }
 
     window.addEventListener('keydown', onKeyDown);
-    return () => {
-      releaseScrollLock();
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('keydown', onKeyDown);
-      const prev = previousFocusRef.current;
-      if (prev && prev.isConnected) {
-        prev.focus();
-      }
-      previousFocusRef.current = null;
-    };
-  }, [open, submitting, mpDropdownOpen, handleClose]);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, mpDropdownOpen, handleClose]);
 
   if (!open) return null;
 
+  function clearExtracted() {
+    setExtracted(null);
+    setScannedSubMode(null);
+  }
+
+  function pickMpSubMode(value: MpSubMode) {
+    setPickedSubMode(value);
+    setScannedSubMode(null);
+  }
+
   function resetForm() {
-    cancelPendingScan();
+    cancelPendingImage();
     setMode('MP');
-    setMpSubMode('snd');
+    pickMpSubMode('snd');
     setMpDropdownOpen(false);
     setCreatorName('');
     setCreatorUid('');
     setTiktokHandle('');
     setInstagramHandle('');
     setCompressed(null);
-    setExtracted(null);
+    clearExtracted();
     setDragActive(false);
     setScanBanner(null);
     setErrorMsg(null);
@@ -309,7 +285,7 @@ export function UploadLoadoutModal({
       setMpActiveIndex(MP_SUB_MODES.length - 1);
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      setMpSubMode(MP_SUB_MODES[idx].value);
+      pickMpSubMode(MP_SUB_MODES[idx].value);
       setMpDropdownOpen(false);
       mpTriggerRef.current?.focus();
     } else if (e.key === 'Tab') {
@@ -324,7 +300,7 @@ export function UploadLoadoutModal({
     scanAbortRef.current = controller;
 
     setScanning(true);
-    setExtracted(null);
+    clearExtracted();
     setScanBanner(null);
     setErrorMsg(null);
     setBanNotice(null);
@@ -345,10 +321,10 @@ export function UploadLoadoutModal({
 
       if (res.status === 403 && data?.banned === true) {
         setBanNotice({
-          reason:
-            typeof data.error === 'string' && data.error.trim()
-              ? data.error.trim()
-              : 'NSFW or sexual content detected. This device has been temporarily banned for 3 days.',
+          reason: readServerError(
+            data.error,
+            'NSFW or sexual content detected. This device has been temporarily banned for 3 days.'
+          ),
           bannedUntil: typeof data.bannedUntil === 'string' ? data.bannedUntil : null,
         });
         setScanBanner(null);
@@ -359,9 +335,10 @@ export function UploadLoadoutModal({
       if (!res.ok) {
         setScanBanner({
           tone: 'warn',
-          text:
-            data.error ||
-            'Auto-extraction hit a snag, but your screenshot is attached and ready to publish.',
+          text: readServerError(
+            data.error,
+            'The scan hit a snag, but your screenshot is attached and ready to publish.'
+          ),
         });
         return;
       }
@@ -370,18 +347,18 @@ export function UploadLoadoutModal({
       if (scan.source === 'gemini-vision') {
         setExtracted(scan);
         if (scan.mode === 'MP' && scan.mpSubMode) {
-          setMpSubMode(scan.mpSubMode);
+          setScannedSubMode(scan.mpSubMode);
         }
         setScanBanner({
           tone: 'success',
-          text: `Auto-extracted ${scan.weaponName || 'loadout'} (${scan.attachments.length}/5 attachments + 6 stats, ${scan.confidence} confidence).`,
+          text: `Read ${scan.weaponName || 'your loadout'} with ${scan.confidence} confidence: ${scan.attachments.length} of 5 attachments and 6 stats.`,
         });
       } else {
         setScanBanner({
           tone: 'info',
           text:
             scan.warning ||
-            'Screenshot attached. Add GEMINI_API_KEY for live auto-extraction.',
+            'Screenshot attached and ready to publish.',
         });
       }
     } catch (err) {
@@ -392,7 +369,7 @@ export function UploadLoadoutModal({
         text:
           err instanceof Error
             ? `${err.message} Your screenshot is still attached and ready to publish.`
-            : 'Auto-extraction failed, but your screenshot is ready to publish.',
+            : 'The scan failed, but your screenshot is ready to publish.',
       });
     } finally {
       if (scanAbortRef.current === controller) {
@@ -406,15 +383,19 @@ export function UploadLoadoutModal({
 
   async function handleFilePicked(file: File | null | undefined) {
     if (!file) return;
-    cancelPendingScan();
+    cancelPendingImage();
+    const imageSeq = imageSeqRef.current;
     setErrorMsg(null);
     setScanBanner(null);
     setBanNotice(null);
-    setExtracted(null);
+    clearExtracted();
     setCompressing(true);
 
     try {
       const img = await compressGunsmithImage(file);
+      if (imageSeq !== imageSeqRef.current) return;
+      cancelPendingScan();
+      clearExtracted();
       setCompressed(img);
       setCompressing(false);
 
@@ -426,10 +407,11 @@ export function UploadLoadoutModal({
       setScanBanner({
         tone: 'info',
         text: visionConfigured
-          ? 'Screenshot compressed locally. Click "Scan with Gemini Vision" to auto-extract weapon specs, or publish directly.'
-          : 'Screenshot compressed locally and ready to publish.',
+          ? 'Screenshot ready. Scan it to fill in the build, or publish it as is.'
+          : 'Screenshot ready to publish.',
       });
     } catch (err) {
+      if (imageSeq !== imageSeqRef.current) return;
       setCompressing(false);
       setScanBanner({
         tone: 'error',
@@ -439,9 +421,9 @@ export function UploadLoadoutModal({
   }
 
   function handleRemoveImage() {
-    cancelPendingScan();
+    cancelPendingImage();
     setCompressed(null);
-    setExtracted(null);
+    clearExtracted();
     setScanBanner(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -460,7 +442,7 @@ export function UploadLoadoutModal({
 
     const cleanedUid = creatorUid.replace(/\s+/g, '').trim();
     if (cleanedUid && !/^\d{6,24}$/.test(cleanedUid)) {
-      setErrorMsg('CODM UID must be 6 to 24 digits (or leave blank).');
+      setErrorMsg('CODM UID must be 6 to 24 digits, or leave it blank.');
       return;
     }
 
@@ -486,7 +468,6 @@ export function UploadLoadoutModal({
         if (extracted.weaponClass) payload.weaponClass = extracted.weaponClass;
         if (extracted.title?.trim()) payload.title = extracted.title.trim();
         payload.playstyle = extracted.playstyle;
-        payload.gunsmithCode = extracted.gunsmithCode?.trim() ?? '';
         payload.attachments = extracted.attachments;
         payload.stats = extracted.stats;
       }
@@ -499,16 +480,16 @@ export function UploadLoadoutModal({
       const data = await res.json().catch(() => ({}));
       if (res.status === 403 && data?.banned === true) {
         setBanNotice({
-          reason:
-            typeof data.error === 'string' && data.error.trim()
-              ? data.error.trim()
-              : 'NSFW or sexual content detected. This device has been temporarily banned for 3 days.',
+          reason: readServerError(
+            data.error,
+            'NSFW or sexual content detected. This device has been temporarily banned for 3 days.'
+          ),
           bannedUntil: typeof data.bannedUntil === 'string' ? data.bannedUntil : null,
         });
         return;
       }
       if (!res.ok) {
-        setErrorMsg(data.error || 'Could not publish loadout.');
+        setErrorMsg(readServerError(data.error, 'Could not publish loadout.'));
         return;
       }
       onCreated(data.loadout as LoadoutRecord);
@@ -521,9 +502,11 @@ export function UploadLoadoutModal({
     }
   }
 
+  const busy = scanning || compressing;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 sm:items-center sm:p-5"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="upload-modal-title"
@@ -534,273 +517,225 @@ export function UploadLoadoutModal({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="sheet-panel relative flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-b-0 border-[#E4E4E7] bg-[#FFFFFF] shadow-2xl focus:outline-none dark:border-[#27272A] dark:bg-[#111114] sm:rounded-2xl sm:border-b"
+        className="sheet-panel flex max-h-[94dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-lg border-t border-line bg-surface focus:outline-none sm:rounded-lg sm:border"
       >
-        <div
-          aria-hidden="true"
-          className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#D4D4D8] dark:bg-[#3F3F46] sm:hidden"
-        />
-
-        <div className="flex items-center justify-between gap-3 border-b border-[#E4E4E7] px-4 py-3.5 dark:border-[#27272A] sm:px-6 sm:py-4">
-          <h2
-            id="upload-modal-title"
-            className="font-display text-lg font-bold tracking-tight text-[#09090B] dark:text-[#FAFAFA] sm:text-2xl"
-          >
-            Upload CODM Loadout
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line py-2 pr-2 pl-4 sm:pl-6">
+          <h2 id="upload-modal-title" className="font-display text-xl font-bold text-ink sm:text-2xl">
+            Upload loadout
           </h2>
           <button
             type="button"
             onClick={handleClose}
             disabled={submitting}
             aria-label="Close upload modal"
-            className="btn-tactile inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] text-[#52525B] hover:border-[#A1A1AA] hover:text-[#09090B] disabled:opacity-40 dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] sm:size-9"
+            className="btn-tactile inline-flex size-11 shrink-0 items-center justify-center rounded text-muted hover:bg-raised hover:text-ink disabled:opacity-40"
           >
-            <X className="size-4" />
+            <X className="size-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Scrollable Form Body */}
-        <form onSubmit={handleSubmit} className="sheet-scroll flex min-h-0 flex-1 flex-col">
-          <div className="sheet-scroll flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6">
-            {/* 1. Gunsmith Screenshot Dropzone (Required) */}
-            <div
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="sheet-scroll flex-1 space-y-6 overflow-y-auto p-4 sm:px-6 sm:py-5">
+            {/* 1. Screenshot (required) */}
+            <section
+              aria-label="Gunsmith screenshot"
+              className="space-y-3"
               onDragOver={(e) => {
                 e.preventDefault();
-                if (!scanning && !compressing) setDragActive(true);
+                if (!busy) setDragActive(true);
               }}
-              onDragLeave={() => setDragActive(false)}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragActive(false);
+              }}
               onDrop={(e) => {
                 e.preventDefault();
                 setDragActive(false);
-                if (scanning || compressing) return;
+                if (busy) return;
                 const dropped = e.dataTransfer.files?.[0];
                 if (dropped) void handleFilePicked(dropped);
               }}
-              className={`rounded-xl border border-dashed p-4 ${
-                dragActive
-                  ? 'border-[#09090B] bg-[#F4F4F5] dark:border-[#FAFAFA] dark:bg-[#18181B]'
-                  : 'border-[#D4D4D8] bg-[#FAFAFA] hover:border-[#A1A1AA] dark:border-[#3F3F46] dark:bg-[#0D0D10] dark:hover:border-[#52525B]'
-              }`}
             >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex min-w-0 items-start gap-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
-                    {scanning || compressing ? (
-                      <Loader2 className="size-5 animate-spin" />
-                    ) : (
-                      <ScanLine className="size-5" />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const picked = e.target.files?.[0];
+                  // Reset so picking the same file again still fires a change
+                  e.target.value = '';
+                  void handleFilePicked(picked);
+                }}
+              />
+
+              {compressed ? (
+                <>
+                  <div
+                    className={`relative aspect-[20/9] overflow-hidden rounded bg-well outline-2 outline-offset-2 ${
+                      dragActive ? 'outline-ink outline-dashed' : 'outline-transparent'
+                    }`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={compressed.thumbDataUrl}
+                      alt="Your Gunsmith screenshot"
+                      className="h-full w-full object-contain"
+                    />
+                    {busy && (
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden bg-well/80">
+                        <div className="scan-beam absolute inset-x-0 top-0 h-10 bg-white/15" />
+                        <span className="relative inline-flex items-center gap-2 text-sm font-semibold text-white">
+                          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                          {scanning ? 'Reading attachments and stats...' : 'Compressing...'}
+                        </span>
+                      </div>
                     )}
                   </div>
-                  <div className="min-w-0">
-                    <span className="font-display text-sm font-bold tracking-wide text-[#09090B] uppercase dark:text-[#FAFAFA]">
-                      Gunsmith Screenshot
-                    </span>
-                    <p className="mt-0.5 text-pretty text-xs text-[#52525B] dark:text-[#A1A1AA]">
-                      Compressed to full-frame WebP in your browser before upload.
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="mr-auto text-[13px] text-muted tabular-nums">
+                      {formatKb(compressed.compressedBytes)}, down from{' '}
+                      {formatKb(compressed.originalBytes)}
                     </p>
-                    <p className="mt-1 text-pretty text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
-                      Sexual/NSFW content is auto-screened and triggers an automatic 3-day device ban.
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => fileInputRef.current?.click()}
+                      className={quietBtn}
+                    >
+                      Change
+                    </button>
+                    <button type="button" onClick={handleRemoveImage} className={quietBtn}>
+                      Remove
+                    </button>
+                    {visionConfigured && !scanning && (
+                      <button
+                        type="button"
+                        disabled={compressing}
+                        onClick={() => void runVisionScan(compressed)}
+                        className={quietBtn}
+                      >
+                        <ScanLine className="size-4" aria-hidden="true" />
+                        {extracted ? 'Scan again' : 'Scan with Gemini Vision'}
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div
+                  className={`flex min-h-48 flex-col items-center justify-center gap-4 rounded border border-dashed px-4 py-6 text-center sm:aspect-[20/9] ${
+                    dragActive ? 'border-ink bg-raised' : 'border-edge bg-canvas'
+                  }`}
+                >
+                  <div>
+                    <p className="font-semibold text-ink">
+                      <span className="hidden sm:inline">Drop your Gunsmith screenshot here</span>
+                      <span className="sm:hidden">Add your Gunsmith screenshot</span>
+                    </p>
+                    <p className="mt-1 text-[13px] text-pretty text-muted">
+                      PNG, JPG or WebP. It stays uncropped and is compressed in your browser.
                     </p>
                   </div>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-2">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    className="hidden"
-                    onChange={(e) => handleFilePicked(e.target.files?.[0])}
-                  />
                   <button
                     type="button"
-                    disabled={compressing}
+                    disabled={busy}
                     onClick={() => fileInputRef.current?.click()}
-                    className="btn-tactile inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-[#09090B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#27272A] disabled:opacity-50 dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7] sm:min-h-10 sm:w-auto"
+                    className="btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded bg-ink px-4 text-sm font-semibold text-canvas hover:bg-ink/85 disabled:opacity-60"
                   >
-                    <ImagePlus className="h-4 w-4" />
-                    <span>{compressed ? 'Change Screenshot' : 'Select Screenshot'}</span>
+                    {compressing ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ImagePlus className="size-4" aria-hidden="true" />
+                    )}
+                    {compressing ? 'Compressing...' : 'Select screenshot'}
                   </button>
                 </div>
-              </div>
+              )}
 
-              {/* Opt-in Gemini Vision Scanning Toggle & Privacy Disclosure */}
               {visionConfigured && (
-                <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 py-2.5 dark:border-[#27272A] dark:bg-[#111114]">
+                <label className="flex cursor-pointer items-start gap-3 py-1 has-disabled:cursor-default">
                   <input
                     type="checkbox"
                     checked={autoScanOptIn}
+                    disabled={compressing}
                     onChange={(e) => {
+                      if (compressing) return;
                       const next = e.target.checked;
                       setAutoScanOptIn(next);
                       if (next && compressed && !extracted && !scanning) {
                         void runVisionScan(compressed);
                       }
                     }}
-                    className="mt-0.5 size-4 shrink-0 rounded border-[#D4D4D8] accent-[#09090B] dark:border-[#3F3F46] dark:accent-[#FAFAFA]"
+                    className="mt-0.5 size-5 shrink-0 accent-ink"
                   />
-                  <span className="min-w-0 text-xs">
-                    <span className="block font-semibold text-[#09090B] dark:text-[#FAFAFA]">
-                      Auto-extract specs with Gemini Vision (Optional)
+                  <span className="min-w-0 text-sm">
+                    <span className="block font-semibold text-ink">
+                      Fill in the build with Gemini Vision (Optional)
                     </span>
-                    <span className="mt-0.5 block text-[11px] leading-snug text-[#52525B] dark:text-[#A1A1AA]">
-                      Sends your screenshot to Google Gemini to extract weapon name, Gunsmith code, attachments, and stats.
+                    <span className="mt-0.5 block text-[13px] leading-snug text-muted">
+                      Sends your screenshot to Google Gemini as soon as you add it, to read the
+                      weapon, attachments and stats.
                     </span>
                   </span>
                 </label>
               )}
 
-              {/* 20:9 Uncropped WebP Preview + Read-Only Auto-Extracted Summary */}
-              {compressed && (
-                <div className="mt-3.5 space-y-2.5">
-                  <div className="relative aspect-[20/9] overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#09090B] dark:border-[#27272A]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={compressed.thumbDataUrl}
-                      alt="Full-frame WebP Gunsmith preview"
-                      className="h-full w-full object-contain"
-                    />
-                    {scanning && (
-                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#09090B]/80">
-                        <div className="scan-beam absolute inset-x-0 top-0 h-10 bg-white/20" />
-                        <span className="font-mono-num relative z-10 inline-flex items-center gap-2 rounded-lg border border-white/30 bg-[#09090B] px-3 py-1.5 text-xs font-semibold text-white">
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          Extracting Gunsmith specs...
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Compact Telemetry & Actions Row */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <div className="font-mono-num flex flex-wrap items-center gap-2 text-[#52525B] dark:text-[#A1A1AA]">
-                      <span className="rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-1.5 py-0.5 font-semibold text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
-                        WEBP {formatKb(compressed.compressedBytes)}
-                      </span>
-                      <span>from {formatKb(compressed.originalBytes)}</span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {visionConfigured && !scanning && (
-                        <button
-                          type="button"
-                          onClick={() => void runVisionScan(compressed)}
-                          className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#09090B] bg-[#09090B] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
-                        >
-                          {extracted ? (
-                            <>
-                              <RefreshCw className="h-3 w-3" />
-                              <span>Re-scan</span>
-                            </>
-                          ) : (
-                            <>
-                              <ScanLine className="h-3 w-3" />
-                              <span>Scan with Gemini Vision</span>
-                            </>
-                          )}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleRemoveImage}
-                        className="btn-tactile inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium text-[#52525B] hover:border-rose-300 hover:text-rose-700 dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:border-rose-500/40 dark:hover:text-rose-400"
-                      >
-                        <X className="h-3 w-3" />
-                        <span>Remove</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Compact Read-Only Auto-Extracted Preview Summary */}
-                  {extracted && extracted.source === 'gemini-vision' && (
-                    <div className="rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-3 dark:border-[#27272A] dark:bg-[#111114]">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                          <span className="font-display truncate text-sm font-bold tracking-wide text-[#09090B] uppercase dark:text-[#FAFAFA]">
-                            {extracted.weaponName || 'Detected Weapon'}
-                          </span>
-                          {extracted.weaponClass && (
-                            <span className="font-mono-num rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.5 text-[10px] font-semibold text-[#09090B] uppercase dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
-                              {extracted.weaponClass}
-                            </span>
-                          )}
-                          {extracted.title && (
-                            <span className="truncate text-xs text-[#52525B] dark:text-[#A1A1AA]">
-                              / {extracted.title}
-                            </span>
-                          )}
-                        </div>
-                        <span className="font-mono-num rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.5 text-[10px] font-semibold text-[#52525B] uppercase dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]">
-                          {extracted.confidence} confidence
-                        </span>
-                      </div>
-
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        {extracted.gunsmithCode && (
-                          <span className="font-mono-num rounded-md bg-[#09090B] px-2 py-0.5 text-[11px] font-semibold text-white dark:bg-[#FAFAFA] dark:text-[#09090B]">
-                            {extracted.gunsmithCode}
-                          </span>
-                        )}
-                        <span className="font-mono-num rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-2 py-0.5 text-[10px] font-medium text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
-                          {extracted.attachments.length}/5 Attachments
-                        </span>
-                        <span className="font-mono-num rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-2 py-0.5 text-[10px] font-medium text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
-                          6 Stats Ready
-                        </span>
-                      </div>
-
-                      {extracted.attachments.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1.5 border-t border-[#E4E4E7] pt-2 dark:border-[#27272A]">
-                          {extracted.attachments.slice(0, 5).map((att, idx) => (
-                            <span
-                              key={`${att.slot}-${idx}`}
-                              className="inline-flex max-w-full items-center gap-1 rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-2 py-0.5 text-[10px] text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
-                            >
-                              <span className="font-mono-num shrink-0 text-[#52525B] uppercase dark:text-[#A1A1AA]">
-                                {att.slot}:
-                              </span>
-                              <span className="truncate font-semibold">{att.name}</span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
               {scanBanner && (
-                <div
-                  className={`mt-3 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs ${
-                    scanBanner.tone === 'success'
-                      ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-950/50 dark:text-emerald-200'
-                      : scanBanner.tone === 'info'
-                        ? 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA]'
-                        : scanBanner.tone === 'warn'
-                          ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200'
-                          : 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200'
-                  }`}
+                <p
+                  role={scanBanner.tone === 'error' ? 'alert' : 'status'}
+                  className="flex items-start gap-2 text-sm text-ink"
                 >
                   {scanBanner.tone === 'success' ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-good" aria-hidden="true" />
                   ) : scanBanner.tone === 'info' ? (
-                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#52525B] dark:text-[#A1A1AA]" />
+                    <Info className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
                   ) : (
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <AlertTriangle
+                      className={`mt-0.5 size-4 shrink-0 ${
+                        scanBanner.tone === 'warn' ? 'text-gold-ink' : 'text-bad'
+                      }`}
+                      aria-hidden="true"
+                    />
                   )}
-                  <span>{scanBanner.text}</span>
+                  {scanBanner.text}
+                </p>
+              )}
+
+              {extracted && extracted.source === 'gemini-vision' && (
+                <div className="space-y-3 rounded border border-line bg-canvas p-3 sm:p-4">
+                  <div className="flex flex-wrap items-baseline gap-x-2.5">
+                    <span className="font-display text-xl font-bold text-ink">
+                      {extracted.weaponName || 'Detected weapon'}
+                    </span>
+                    {extracted.weaponClass && (
+                      <span className="text-[13px] text-muted">{extracted.weaponClass}</span>
+                    )}
+                    {extracted.title && (
+                      <span className="min-w-0 text-sm wrap-anywhere text-muted">
+                        {formatLoadoutSubtitle(extracted.weaponName, extracted.title)}
+                      </span>
+                    )}
+                  </div>
+                  {extracted.attachments.length > 0 && (
+                    <SlotGrid attachments={extracted.attachments} />
+                  )}
+                  <StatList stats={extracted.stats} />
                 </div>
               )}
-            </div>
 
-            {/* 2. CODM Game Mode Cards + Custom MP Mode Dropdown */}
-            <div className="space-y-3">
+              <p className="text-[13px] text-pretty text-muted">
+                {visionConfigured &&
+                  'When you publish, your screenshot is always sent to Google Gemini to check for sexual or NSFW content, even if you skip the optional scan. '}
+                Sexual or NSFW content bans your device for 3 days.
+              </p>
+            </section>
+
+            {/* 2. Mode */}
+            <div className="space-y-4">
               <div>
-                <span className="mb-1.5 block text-xs font-semibold text-[#09090B] dark:text-[#FAFAFA]">
-                  Game Mode
-                </span>
-                <div className="grid grid-cols-2 gap-2.5" role="group" aria-label="Select game mode">
+                <span className={fieldLabel}>Game mode</span>
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Select game mode">
                   {(['MP', 'BR'] as GameMode[]).map((m) => {
-                    const meta = GAME_MODE_META[m];
                     const active = mode === m;
                     return (
                       <button
@@ -811,32 +746,14 @@ export function UploadLoadoutModal({
                           setMode(m);
                           if (m === 'BR') setMpDropdownOpen(false);
                         }}
-                        className={`btn-tactile flex min-h-14 min-w-0 items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left ${
+                        className={`btn-tactile flex min-h-12 min-w-0 items-center gap-2 rounded border px-2 text-left text-sm font-semibold sm:gap-2.5 sm:px-3 ${
                           active
-                            ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
-                            : 'border-[#E4E4E7] bg-[#FAFAFA] text-[#09090B] hover:border-[#A1A1AA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B]'
+                            ? 'border-ink bg-ink text-canvas'
+                            : 'border-line bg-surface text-ink hover:border-edge hover:bg-raised'
                         }`}
                       >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={meta.icon}
-                          alt=""
-                          className="h-7 w-auto shrink-0 object-contain"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="font-display truncate text-sm font-bold tracking-wide uppercase">
-                            {meta.label}
-                          </div>
-                          <div
-                            className={`font-mono-num text-[10px] font-semibold tracking-wider uppercase ${
-                              active
-                                ? 'text-white/80 dark:text-[#09090B]/75'
-                                : 'text-[#52525B] dark:text-[#A1A1AA]'
-                            }`}
-                          >
-                            {meta.shortLabel} Loadout
-                          </div>
-                        </div>
+                        <ModeIcon src={GAME_MODE_META[m].icon} className="h-5" />
+                        <span className="min-w-0 leading-tight">{GAME_MODE_META[m].label}</span>
                       </button>
                     );
                   })}
@@ -845,50 +762,32 @@ export function UploadLoadoutModal({
 
               {mode === 'MP' && (
                 <div ref={mpDropdownRef} className="relative">
-                  <span
-                    id="upload-mp-submode-label"
-                    className="mb-1.5 block text-xs font-semibold text-[#09090B] dark:text-[#FAFAFA]"
-                  >
-                    MP Mode
+                  <span id="upload-mp-submode-label" className={fieldLabel}>
+                    MP mode
                   </span>
                   <button
                     ref={mpTriggerRef}
                     type="button"
                     aria-haspopup="listbox"
                     aria-expanded={mpDropdownOpen}
-                    aria-labelledby="upload-mp-submode-label"
-                    aria-controls="upload-mp-submode-listbox"
+                    aria-labelledby="upload-mp-submode-label upload-mp-submode-value"
+                    aria-controls={mpDropdownOpen ? 'upload-mp-submode-listbox' : undefined}
                     onClick={() => (mpDropdownOpen ? setMpDropdownOpen(false) : openMpDropdown())}
                     onKeyDown={handleMpTriggerKeyDown}
-                    className={`btn-tactile flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border bg-[#FFFFFF] px-3.5 py-2 text-left text-[#09090B] dark:bg-[#18181B] dark:text-[#FAFAFA] ${
-                      mpDropdownOpen
-                        ? 'border-[#09090B] dark:border-[#FAFAFA]'
-                        : 'border-[#E4E4E7] hover:border-[#A1A1AA] dark:border-[#27272A] dark:hover:border-[#52525B]'
+                    className={`btn-tactile flex min-h-12 w-full items-center justify-between gap-3 rounded border bg-surface px-3 text-left text-sm font-semibold text-ink ${
+                      mpDropdownOpen ? 'border-ink' : 'border-line hover:border-edge'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <span className="inline-flex shrink-0 items-center justify-center rounded bg-[#18181B] px-1.5 py-1 dark:bg-transparent dark:p-0">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={selectedMpSubMode.icon}
-                          alt=""
-                          className="h-3.5 w-auto shrink-0 object-contain"
-                        />
-                      </span>
-                      <span className="truncate text-sm font-medium">
+                      <ModeIcon src={selectedMpSubMode.icon} />
+                      <span id="upload-mp-submode-value" className="truncate">
                         {selectedMpSubMode.label}
                       </span>
                     </span>
-                    <span className="flex shrink-0 items-center gap-2">
-                      <span className="font-mono-num hidden rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.5 text-[10px] font-semibold text-[#52525B] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#A1A1AA] sm:inline">
-                        {selectedMpSubMode.shortLabel}
-                      </span>
-                      <ChevronDown
-                        className={`h-4 w-4 text-[#52525B] transition-transform duration-150 dark:text-[#A1A1AA] ${
-                          mpDropdownOpen ? 'rotate-180 text-[#09090B] dark:text-[#FAFAFA]' : ''
-                        }`}
-                      />
-                    </span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`size-4 shrink-0 text-muted ${mpDropdownOpen ? 'rotate-180' : ''}`}
+                    />
                   </button>
 
                   {mpDropdownOpen && (
@@ -896,7 +795,7 @@ export function UploadLoadoutModal({
                       id="upload-mp-submode-listbox"
                       role="listbox"
                       aria-labelledby="upload-mp-submode-label"
-                      className="absolute right-0 left-0 z-40 mt-1.5 space-y-1 overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] p-1.5 shadow-xl dark:border-[#27272A] dark:bg-[#111114]"
+                      className="absolute inset-x-0 z-40 mt-1.5 rounded border border-edge bg-surface p-1 shadow-xl"
                     >
                       {MP_SUB_MODES.map((option, idx) => {
                         const isSelected = option.value === mpSubMode;
@@ -910,48 +809,20 @@ export function UploadLoadoutModal({
                             role="option"
                             aria-selected={isSelected}
                             onClick={() => {
-                              setMpSubMode(option.value);
+                              pickMpSubMode(option.value);
                               setMpDropdownOpen(false);
                               mpTriggerRef.current?.focus();
                             }}
                             onKeyDown={(e) => handleMpOptionKeyDown(e, idx)}
-                            className={`btn-tactile flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left ${
-                              isSelected
-                                ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
-                                : 'border-transparent bg-transparent text-[#09090B] hover:bg-[#F4F4F5] dark:text-[#FAFAFA] dark:hover:bg-[#18181B]'
+                            className={`btn-tactile flex min-h-11 w-full items-center gap-2.5 rounded-sm px-2 text-left text-sm font-semibold focus-visible:-outline-offset-2! ${
+                              isSelected ? 'bg-ink text-canvas' : 'text-ink hover:bg-raised'
                             }`}
                           >
-                            <span className="flex min-w-0 items-center gap-2.5">
-                              <span
-                                className={`inline-flex shrink-0 items-center justify-center rounded px-1.5 py-1 ${
-                                  isSelected
-                                    ? 'bg-transparent p-0 dark:bg-[#18181B] dark:px-1.5 dark:py-1'
-                                    : 'bg-[#18181B] dark:bg-transparent dark:p-0'
-                                }`}
-                              >
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={option.icon}
-                                  alt=""
-                                  className="h-3.5 w-auto shrink-0 object-contain"
-                                />
-                              </span>
-                              <span className="min-w-0">
-                                <span className="block truncate text-xs font-semibold sm:text-sm">
-                                  {option.label}
-                                </span>
-                                <span
-                                  className={`font-mono-num text-[10px] ${
-                                    isSelected
-                                      ? 'text-white/80 dark:text-[#09090B]/75'
-                                      : 'text-[#52525B] dark:text-[#A1A1AA]'
-                                  }`}
-                                >
-                                  {option.shortLabel}
-                                </span>
-                              </span>
+                            <span className="flex w-14 shrink-0 justify-start">
+                              <ModeIcon src={option.icon} />
                             </span>
-                            {isSelected && <Check className="h-4 w-4 shrink-0" />}
+                            <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                            {isSelected && <Check className="size-4 shrink-0" aria-hidden="true" />}
                           </button>
                         );
                       })}
@@ -961,30 +832,19 @@ export function UploadLoadoutModal({
               )}
             </div>
 
-            {/* 3. Creator Profile (Optional 2x2 Grid) */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-mono-num text-xs font-semibold tracking-wider text-[#09090B] uppercase dark:text-[#FAFAFA]">
-                  Creator Profile
-                </span>
-                <span className="text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
-                  All fields optional
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* 3. Creator profile */}
+            <fieldset>
+              <legend className="font-display text-lg font-bold text-ink">Creator profile</legend>
+              <p className="mt-0.5 text-[13px] text-muted">
+                Shown on your build so players can add or follow you.
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="min-w-0">
-                  <label
-                    htmlFor="upload-creator-ign"
-                    className="mb-1.5 block text-xs font-semibold text-[#09090B] dark:text-[#FAFAFA]"
-                  >
-                    Your IGN
-                    <span className="ml-1.5 font-normal text-[#52525B] dark:text-[#A1A1AA]">
-                      (Optional)
-                    </span>
+                  <label htmlFor="upload-creator-ign" className={fieldLabel}>
+                    Your IGN <span className="font-normal text-muted">(Optional)</span>
                   </label>
                   <div className="relative">
-                    <User className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#52525B] dark:text-[#A1A1AA]" />
+                    <User className={fieldIcon} aria-hidden="true" />
                     <input
                       id="upload-creator-ign"
                       type="text"
@@ -993,23 +853,17 @@ export function UploadLoadoutModal({
                       onChange={(e) => setCreatorName(e.target.value)}
                       maxLength={32}
                       placeholder="Anonymous"
-                      className="min-h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] py-2 pr-3 pl-9 text-base text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] sm:min-h-10 sm:text-sm"
+                      className={fieldInput}
                     />
                   </div>
                 </div>
 
                 <div className="min-w-0">
-                  <label
-                    htmlFor="upload-creator-uid"
-                    className="mb-1.5 block text-xs font-semibold text-[#09090B] dark:text-[#FAFAFA]"
-                  >
-                    CODM UID
-                    <span className="ml-1.5 font-normal text-[#52525B] dark:text-[#A1A1AA]">
-                      (Optional)
-                    </span>
+                  <label htmlFor="upload-creator-uid" className={fieldLabel}>
+                    CODM UID <span className="font-normal text-muted">(Optional)</span>
                   </label>
                   <div className="relative">
-                    <Hash className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#52525B] dark:text-[#A1A1AA]" />
+                    <Hash className={fieldIcon} aria-hidden="true" />
                     <input
                       id="upload-creator-uid"
                       type="text"
@@ -1018,24 +872,18 @@ export function UploadLoadoutModal({
                       value={creatorUid}
                       onChange={(e) => setCreatorUid(e.target.value)}
                       maxLength={24}
-                      placeholder="e.g. 6742891038472910337"
-                      className="font-mono-num min-h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] py-2 pr-3 pl-9 text-base text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] sm:min-h-10 sm:text-xs"
+                      placeholder="6742891038472910337"
+                      className={fieldInput}
                     />
                   </div>
                 </div>
 
                 <div className="min-w-0">
-                  <label
-                    htmlFor="upload-creator-tiktok"
-                    className="mb-1.5 block text-xs font-semibold text-[#09090B] dark:text-[#FAFAFA]"
-                  >
-                    TikTok Username
-                    <span className="ml-1.5 font-normal text-[#52525B] dark:text-[#A1A1AA]">
-                      (Optional)
-                    </span>
+                  <label htmlFor="upload-creator-tiktok" className={fieldLabel}>
+                    TikTok username <span className="font-normal text-muted">(Optional)</span>
                   </label>
                   <div className="relative">
-                    <TikTokGlyph className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#52525B] dark:text-[#A1A1AA]" />
+                    <TikTokGlyph className={fieldIcon} />
                     <input
                       id="upload-creator-tiktok"
                       type="text"
@@ -1046,23 +894,17 @@ export function UploadLoadoutModal({
                       onChange={(e) => setTiktokHandle(e.target.value)}
                       maxLength={100}
                       placeholder="@username"
-                      className="min-h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] py-2 pr-3 pl-9 text-base text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] sm:min-h-10 sm:text-sm"
+                      className={fieldInput}
                     />
                   </div>
                 </div>
 
                 <div className="min-w-0">
-                  <label
-                    htmlFor="upload-creator-ig"
-                    className="mb-1.5 block text-xs font-semibold text-[#09090B] dark:text-[#FAFAFA]"
-                  >
-                    Instagram (IG)
-                    <span className="ml-1.5 font-normal text-[#52525B] dark:text-[#A1A1AA]">
-                      (Optional)
-                    </span>
+                  <label htmlFor="upload-creator-ig" className={fieldLabel}>
+                    Instagram username <span className="font-normal text-muted">(Optional)</span>
                   </label>
                   <div className="relative">
-                    <InstagramGlyph className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#52525B] dark:text-[#A1A1AA]" />
+                    <InstagramGlyph className={fieldIcon} />
                     <input
                       id="upload-creator-ig"
                       type="text"
@@ -1073,79 +915,60 @@ export function UploadLoadoutModal({
                       onChange={(e) => setInstagramHandle(e.target.value)}
                       maxLength={100}
                       placeholder="@username"
-                      className="min-h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] py-2 pr-3 pl-9 text-base text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] sm:min-h-10 sm:text-sm"
+                      className={fieldInput}
                     />
                   </div>
                 </div>
               </div>
-            </div>
+            </fieldset>
+          </div>
 
+          <div className="safe-bottom shrink-0 space-y-3 border-t border-line px-4 pt-3 sm:px-6">
             {banNotice && (
               <div
                 role="alert"
-                className="rounded-xl border border-rose-300 bg-rose-50 p-3.5 dark:border-rose-500/45 dark:bg-rose-950/50"
+                className="flex items-start gap-2.5 rounded border border-bad p-3 text-sm text-ink"
               >
-                <div className="flex items-start gap-3">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-rose-300 bg-white text-rose-700 dark:border-rose-500/45 dark:bg-rose-950 dark:text-rose-300">
-                    <ShieldBan className="size-4" />
-                  </span>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="font-display text-xs font-bold tracking-wider text-rose-900 uppercase dark:text-rose-200">
-                      Device Temporarily Banned
-                    </div>
-                    <p className="text-pretty text-xs leading-relaxed text-rose-800 dark:text-rose-100">
-                      {banNotice.reason}
+                <ShieldBan className="mt-0.5 size-4 shrink-0 text-bad" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="font-semibold">Device temporarily banned</p>
+                  <p className="mt-0.5 text-pretty text-muted">{banNotice.reason}</p>
+                  {formatBannedUntil(banNotice.bannedUntil) && (
+                    <p className="mt-0.5 font-semibold">
+                      Ban lifts {formatBannedUntil(banNotice.bannedUntil)}
                     </p>
-                    {formatBannedUntil(banNotice.bannedUntil) && (
-                      <div className="font-mono-num inline-flex items-center rounded-md border border-rose-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:border-rose-500/40 dark:bg-[#09090B] dark:text-rose-200">
-                        Ban lifts: {formatBannedUntil(banNotice.bannedUntil)}
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </div>
               </div>
             )}
 
             {errorMsg && (
-              <div
-                role="alert"
-                className="flex items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-500/45 dark:bg-rose-950/50 dark:text-rose-200"
-              >
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-                <span>{errorMsg}</span>
-              </div>
+              <p role="alert" className="flex items-start gap-2 text-sm font-medium text-ink">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-bad" aria-hidden="true" />
+                {errorMsg}
+              </p>
             )}
-          </div>
 
-          {/* Sticky Submit Footer */}
-          <div className="safe-sheet-bottom flex shrink-0 items-center justify-end gap-2.5 border-t border-[#E4E4E7] bg-[#FAFAFA] px-4 pt-3 dark:border-[#27272A] dark:bg-[#0D0D10] sm:px-6 sm:pb-4">
-            <button
-              type="button"
-              onClick={handleClose}
-              disabled={submitting}
-              className="btn-tactile min-h-11 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-4 py-2 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] disabled:opacity-40 dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B] sm:min-h-10"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting || scanning || compressing || !compressed}
-              className="btn-tactile font-display inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#09090B] px-5 py-2 text-sm font-bold tracking-wide text-white hover:bg-[#27272A] disabled:opacity-50 dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7] sm:min-h-10 sm:flex-none"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Publishing...</span>
-                </>
-              ) : scanning ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Scanning...</span>
-                </>
-              ) : (
-                'Publish Loadout'
-              )}
-            </button>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={handleClose}
+                disabled={submitting}
+                className="btn-tactile min-h-11 rounded px-4 text-sm font-semibold text-muted hover:bg-raised hover:text-ink disabled:opacity-40"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting || busy || !compressed}
+                className="btn-tactile inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded bg-gold px-5 text-sm font-bold text-[#09090B] hover:bg-[#FBBF24] disabled:bg-raised disabled:text-muted sm:flex-none"
+              >
+                {(submitting || scanning) && (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                )}
+                {submitting ? 'Publishing...' : scanning ? 'Scanning...' : 'Publish loadout'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

@@ -766,7 +766,7 @@ export default function AdminModerationPage() {
           <div className="flex min-w-0 items-center gap-3">
             <Link
               href="/"
-              className="btn-tactile inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA] dark:hover:border-[#52525B]"
+              className="btn-tactile inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA] dark:hover:border-[#52525B] dark:hover:bg-[#18181B]"
             >
               <ArrowLeft className="size-3.5" />
               <span className="hidden sm:inline">Back to Hub</span>
@@ -798,7 +798,7 @@ export default function AdminModerationPage() {
                   aria-label="Refresh loadouts"
                   onClick={() => void fetchAdminData(activeKey, true)}
                   disabled={refreshing}
-                  className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] disabled:opacity-50 dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA] dark:hover:border-[#52525B]"
+                  className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] disabled:opacity-50 dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA] dark:hover:border-[#52525B] dark:hover:bg-[#18181B]"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
                   <span className="hidden sm:inline">Refresh</span>
@@ -852,7 +852,7 @@ export default function AdminModerationPage() {
                       onChange={(e) => setAdminKeyInput(e.target.value)}
                       placeholder="Enter secret key..."
                       autoComplete="current-password"
-                      className="font-mono-num min-h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] py-2 pr-10 pl-3 text-base text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:bg-[#FFFFFF] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] sm:text-sm"
+                      className="font-mono-num min-h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] py-2 pr-10 pl-3 text-base text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:bg-[#FFFFFF] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] dark:focus:bg-[#09090B] sm:text-sm"
                     />
                     <button
                       type="button"
@@ -1342,7 +1342,7 @@ export default function AdminModerationPage() {
                               className={`btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold disabled:opacity-50 ${
                                 item.isFeaturedMeta
                                   ? 'border-[#09090B] bg-[#09090B] text-white hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]'
-                                  : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B]'
+                                  : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B] dark:hover:bg-[#27272A]'
                               }`}
                             >
                               <Star
@@ -1358,7 +1358,7 @@ export default function AdminModerationPage() {
                                 onClick={() =>
                                   void handlePatchLoadout(item.id, { clearReports: true })
                                 }
-                                className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200"
+                                className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-950"
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 <span>Clear Reports</span>
@@ -1371,7 +1371,7 @@ export default function AdminModerationPage() {
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => void handleDeleteLoadout(item.id)}
-                                  className="btn-tactile inline-flex min-h-9 items-center gap-1 rounded-lg border border-rose-700 bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50 dark:border-rose-500 dark:bg-rose-500 dark:text-[#09090B]"
+                                  className="btn-tactile inline-flex min-h-9 items-center gap-1 rounded-lg border border-rose-700 bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50 dark:border-rose-500 dark:bg-rose-500 dark:text-[#09090B] dark:hover:bg-rose-400"
                                 >
                                   {isBusy ? (
                                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1460,7 +1460,7 @@ export default function AdminModerationPage() {
                           type="button"
                           disabled={resettingAllMeta}
                           onClick={() => void handleResetAllMeta()}
-                          className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-700 bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50 dark:border-rose-500 dark:bg-rose-500 dark:text-[#09090B]"
+                          className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-700 bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50 dark:border-rose-500 dark:bg-rose-500 dark:text-[#09090B] dark:hover:bg-rose-400"
                         >
                           {resettingAllMeta ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1669,14 +1669,14 @@ export default function AdminModerationPage() {
                               }
                               maxLength={220}
                               placeholder="Short meta description shown in tier list..."
-                              className="min-h-9 min-w-0 flex-1 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] px-3 py-1.5 text-sm text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:bg-[#FFFFFF] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] sm:text-xs"
+                              className="min-h-9 min-w-0 flex-1 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] px-3 py-1.5 text-sm text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:bg-[#FFFFFF] focus:outline-none dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] dark:focus:bg-[#09090B] sm:text-xs"
                             />
                             <button
                               type="submit"
                               disabled={isBusy || !noteDirty}
                               className={`btn-tactile inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold disabled:opacity-40 ${
                                 noteDirty
-                                  ? 'border-[#09090B] bg-[#09090B] text-white hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                                  ? 'border-[#09090B] bg-[#09090B] text-white hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]'
                                   : 'border-[#E4E4E7] bg-[#FFFFFF] text-[#52525B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]'
                               }`}
                             >
@@ -1790,7 +1790,7 @@ export default function AdminModerationPage() {
                               type="button"
                               disabled={isBusy}
                               onClick={() => setConfirmUnbanId(ban.id)}
-                              className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] disabled:opacity-50 dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B]"
+                              className="btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-3 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] disabled:opacity-50 dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:border-[#52525B] dark:hover:bg-[#27272A]"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               <span>Unban</span>

@@ -1,6 +1,6 @@
 # CODM Loadouts
 
-A community loadout board for Call of Duty: Mobile builds in Multiplayer and Battle Royale. Share attachments and Gunsmith codes, upload a Gunsmith screenshot for automatic AI extraction, and vote on builds.
+A dark-first tactical armory for Call of Duty: Mobile builds in Multiplayer and Battle Royale. Browse uncropped Gunsmith screenshots with their attachments and stats, check the S-Tier meta, copy a creator's CODM UID, and vote on builds. Upload your own screenshot with optional Gemini Vision extraction. A light theme is one tap away.
 
 **Live site:** [codm-loadouts.vercel.app](https://codm-loadouts.vercel.app)
 
@@ -24,7 +24,7 @@ For optional services, copy `.env.example` to `.env.local`, fill in the values, 
 ## Privacy, moderation & limits
 
 - **Storage & rate limits:** Vercel uses Supabase for persistent data. Local JSON writes are coordinated within one server process. On Vercel Hobby, in-memory rate limits, including the shared Gemini scan budget across IPs, apply per serverless instance. Higher-traffic deployments can use Upstash Redis or Postgres to share limits across instances.
-- **Image uploads & AI scanning:** When Gemini is configured, uploaded screenshots are sent automatically to Google's Gemini API upon selection (before publishing) for Gunsmith OCR and safety moderation, and published screenshots are publicly viewable by URL. Under Google's unpaid free tier, submitted images may be used by Google to improve its products and reviewed by humans — do not upload private or sensitive images. [Google unpaid data use](https://aistudio.google.com/docs/terms#data-use-unpaid). The API accepts WebP, JPEG, or PNG, with a 600 KiB limit per saved image and a 3 MiB limit per scan.
+- **Image uploads & Gemini:** When Gemini is configured, every screenshot you publish is sent to Google's Gemini API for sexual-content moderation before it is saved. The optional Gemini Vision scan is off by default. Turning it on also sends the screenshot when you add it, to read the weapon, attachments, and stats. Published screenshots are publicly viewable by URL. Under Google's unpaid free tier, submitted images may be used by Google to improve its products and reviewed by humans, so do not upload private or sensitive images. [Google unpaid data use](https://aistudio.google.com/docs/terms#data-use-unpaid). The API accepts WebP, JPEG, or PNG, with a 600 KiB limit per saved image and a 3 MiB limit per scan.
 - **Cookies & abuse prevention:** The app sets signed `HttpOnly` cookies to remember likes per device and assign an anonymous device identifier. For 72-hour NSFW/abuse moderation bans, only cryptographic hashes of the device identifier and IP address are stored in `device_bans`.
 
 ## License & disclaimer

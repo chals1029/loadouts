@@ -1,11 +1,10 @@
 import { LoadoutHub } from '@/components/LoadoutHub';
-import { getEffectiveWeapons, isSupabaseConfigured, listLoadouts } from '@/lib/store';
+import { getEffectiveWeapons, listLoadouts } from '@/lib/store';
 import type { EffectiveWeaponItem, LoadoutRecord } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const storageMode = isSupabaseConfigured() ? 'supabase' : 'local';
   const visionConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
 
   let initialLoadouts: LoadoutRecord[] | undefined;
@@ -25,7 +24,6 @@ export default async function HomePage() {
     <LoadoutHub
       initialLoadouts={initialLoadouts}
       initialWeapons={initialWeapons}
-      initialStorageMode={storageMode}
       initialVisionConfigured={visionConfigured}
     />
   );

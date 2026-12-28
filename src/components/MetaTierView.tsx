@@ -1,15 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowRight, Search, X } from 'lucide-react';
+import { ChevronRight, Search, X } from 'lucide-react';
 import { CODM_WEAPONS } from '@/lib/codm-catalog';
 import {
   GAME_MODE_META,
+  STAT_META,
   type EffectiveWeaponItem,
   type GameMode,
   type LoadoutRecord,
   type MetaTier,
 } from '@/lib/types';
+import { ModeIcon } from './armory-ui';
 
 interface MetaTierViewProps {
   loadouts: LoadoutRecord[];
@@ -17,8 +19,8 @@ interface MetaTierViewProps {
   onSelectWeapon: (weaponSlug: string, mode: GameMode) => void;
 }
 
-const TIER_CONFIG: Array<{ tier: MetaTier; title: string; subtitle: string }> = [
-  { tier: 'S', title: 'S-Tier Meta', subtitle: 'Dominant ranked and scrim picks.' },
+const TIER_CONFIG: Array<{ tier: MetaTier; subtitle: string }> = [
+  { tier: 'S', subtitle: 'Dominant ranked and scrim picks' },
 ];
 
 function normalizeSearch(value: string): string {
@@ -31,11 +33,16 @@ export function MetaTierView({ loadouts, weapons, onSelectWeapon }: MetaTierView
 
   const weaponList: EffectiveWeaponItem[] = weapons ?? CODM_WEAPONS;
 
-  const countByWeapon = new Map<string, number>();
+  const buildsByWeapon = new Map<string, { count: number; top: LoadoutRecord }>();
   for (const item of loadouts) {
-    if (item.mode === mode) {
-      countByWeapon.set(item.weaponSlug, (countByWeapon.get(item.weaponSlug) ?? 0) + 1);
+    if (item.mode !== mode) continue;
+    const entry = buildsByWeapon.get(item.weaponSlug);
+    if (!entry) {
+      buildsByWeapon.set(item.weaponSlug, { count: 1, top: item });
+      continue;
     }
+    entry.count += 1;
+    if (item.upvotes > entry.top.upvotes) entry.top = item;
   }
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -55,29 +62,26 @@ export function MetaTierView({ loadouts, weapons, onSelectWeapon }: MetaTierView
   const totalMatchingWeapons = activeModeWeapons.filter(matchesQuery).length;
 
   return (
-    <section aria-labelledby="meta-title" className="space-y-5 sm:space-y-6">
-      <header className="flex flex-col gap-4 border-b border-[#E4E4E7] pb-5 dark:border-[#27272A] lg:flex-row lg:items-end lg:justify-between">
+    <section aria-labelledby="meta-title" className="space-y-5">
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="font-mono-num text-[11px] font-semibold tracking-[0.14em] text-[#52525B] uppercase dark:text-[#A1A1AA]">
-            CODM Competitive Index
-          </p>
           <h1
             id="meta-title"
-            className="font-display mt-1 text-3xl leading-none font-bold tracking-tight text-[#09090B] dark:text-[#FAFAFA] sm:text-5xl"
+            className="font-display text-3xl leading-none font-bold text-ink md:text-4xl"
           >
-            S-Tier Meta
+            Meta Tiers
           </h1>
-          <p className="mt-2 text-sm text-[#52525B] dark:text-[#A1A1AA]">
-            {mode === 'MP' ? 'Multiplayer Ranked' : 'Battle Royale'} · {totalMatchingWeapons}{' '}
+          <p role="status" className="mt-2 text-sm text-muted">
+            {mode === 'MP' ? 'Multiplayer Ranked' : 'Battle Royale Isolated'}, {totalMatchingWeapons}{' '}
             {totalMatchingWeapons === 1 ? 'weapon' : 'weapons'}
           </p>
         </div>
 
-        <div className="flex w-full min-w-0 flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
           <div
             role="group"
             aria-label="Tier list game mode"
-            className="grid w-full grid-cols-2 gap-1 rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] p-1 dark:border-[#27272A] dark:bg-[#111114] sm:inline-flex sm:w-auto"
+            className="grid grid-cols-2 gap-1 rounded border border-line bg-surface p-1"
           >
             {(['MP', 'BR'] as const).map((value) => {
               const active = mode === value;
@@ -87,28 +91,21 @@ export function MetaTierView({ loadouts, weapons, onSelectWeapon }: MetaTierView
                   type="button"
                   aria-pressed={active}
                   onClick={() => setMode(value)}
-                  className={`btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-3.5 text-xs font-semibold sm:min-h-9 ${
-                    active
-                      ? 'bg-[#09090B] text-white dark:bg-[#FAFAFA] dark:text-[#09090B]'
-                      : 'text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]'
+                  className={`btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded-sm px-4 text-sm font-semibold whitespace-nowrap ${
+                    active ? 'bg-ink text-canvas' : 'text-muted hover:bg-raised hover:text-ink'
                   }`}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={GAME_MODE_META[value].icon}
-                    alt=""
-                    className="h-4 w-auto shrink-0 object-contain"
-                  />
-                  <span>{value === 'MP' ? 'MP Ranked' : 'BR Isolated'}</span>
+                  <ModeIcon src={GAME_MODE_META[value].icon} className="h-4" />
+                  {value === 'MP' ? 'MP Ranked' : 'BR Isolated'}
                 </button>
               );
             })}
           </div>
 
-          <div className="relative w-full min-w-0 sm:w-64">
+          <div className="relative min-w-0 sm:w-64">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#71717A] dark:text-[#A1A1AA]"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted"
             />
             <input
               type="search"
@@ -119,16 +116,16 @@ export function MetaTierView({ loadouts, weapons, onSelectWeapon }: MetaTierView
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search meta weapons"
               aria-label="Search meta weapons"
-              className="armory-search min-h-11 w-full rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] pr-10 pl-10 text-base text-[#09090B] placeholder:text-[#71717A] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA] dark:placeholder:text-[#A1A1AA] dark:focus:border-[#FAFAFA] sm:min-h-10 sm:pr-9 sm:text-sm"
+              className="armory-search min-h-11 w-full rounded border border-line bg-surface pr-11 pl-10 text-base text-ink placeholder:text-muted focus-visible:-outline-offset-1! sm:min-h-[3.375rem] sm:text-sm"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                aria-label="Clear gun search"
-                className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-[#52525B] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] sm:size-7"
+                aria-label="Clear meta search"
+                className="absolute top-1/2 right-0 grid size-11 -translate-y-1/2 place-items-center rounded text-muted hover:text-ink"
               >
-                <X className="size-4" />
+                <X className="size-4" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -136,121 +133,127 @@ export function MetaTierView({ loadouts, weapons, onSelectWeapon }: MetaTierView
       </header>
 
       {totalMatchingWeapons === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[#D4D4D8] bg-[#FAFAFA] p-10 text-center dark:border-[#3F3F46] dark:bg-[#111114]">
-          <p className="text-pretty text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
+        <div className="rounded-md border border-line bg-surface px-6 py-14 text-center">
+          <p className="text-pretty text-ink">
             {normalizedQuery
               ? `No tracked ${mode} meta weapons match "${searchQuery.trim()}".`
-              : `No weapons are currently active in the ${mode} Meta Tier List.`}
+              : `No weapons are currently active in the ${mode} tier list.`}
           </p>
-          {normalizedQuery ? (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="btn-tactile mt-4 inline-flex min-h-11 items-center justify-center rounded-lg bg-[#09090B] px-4 text-xs font-semibold text-white hover:bg-[#27272A] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
-            >
-              Clear Search
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setMode(mode === 'MP' ? 'BR' : 'MP')}
-              className="btn-tactile mt-4 inline-flex min-h-11 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] px-4 text-xs font-semibold text-[#09090B] hover:border-[#A1A1AA] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
-            >
-              Switch to {mode === 'MP' ? 'BR Isolated' : 'MP Ranked'}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() =>
+              normalizedQuery ? setSearchQuery('') : setMode(mode === 'MP' ? 'BR' : 'MP')
+            }
+            className="btn-tactile mt-4 inline-flex min-h-11 items-center justify-center rounded bg-ink px-4 text-sm font-semibold text-canvas hover:bg-ink/85"
+          >
+            {normalizedQuery
+              ? 'Clear search'
+              : `Switch to ${mode === 'MP' ? 'BR Isolated' : 'MP Ranked'}`}
+          </button>
         </div>
       ) : (
-        <div className="space-y-4">
-          {TIER_CONFIG.map(({ tier, title, subtitle }) => {
-            const tierWeapons = activeModeWeapons.filter((weapon) => {
-              const weaponTier = mode === 'BR' ? weapon.brTier : weapon.mpTier;
-              return weaponTier === tier && matchesQuery(weapon);
-            });
-            if (tierWeapons.length === 0) return null;
+        TIER_CONFIG.map(({ tier, subtitle }) => {
+          const tierWeapons = activeModeWeapons.filter((weapon) => {
+            const weaponTier = mode === 'BR' ? weapon.brTier : weapon.mpTier;
+            return weaponTier === tier && matchesQuery(weapon);
+          });
+          if (tierWeapons.length === 0) return null;
 
-            return (
-              <section
-                key={tier}
-                aria-labelledby={`tier-${tier}`}
-                className="blueprint-grid grid min-w-0 gap-4 rounded-2xl border border-[#E4E4E7] p-4 dark:border-[#27272A] sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-5 sm:p-5 lg:grid-cols-[13rem_minmax(0,1fr)]"
-              >
-                <header className="flex min-w-0 items-center gap-4 border-b border-[#E4E4E7] px-1 pb-3.5 dark:border-[#27272A] sm:flex-col sm:items-start sm:gap-2.5 sm:border-r sm:border-b-0 sm:pr-5 sm:pb-0">
-                  <h2
-                    id={`tier-${tier}`}
-                    className="font-display shrink-0 text-5xl leading-none font-bold tracking-tight text-[#09090B] dark:text-[#FAFAFA] sm:text-7xl lg:text-8xl"
-                  >
-                    <span className="sr-only">Tier </span>
-                    {tier}
-                  </h2>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2 sm:block">
-                      <p className="text-sm font-bold text-[#09090B] dark:text-[#FAFAFA]">{title}</p>
-                      <span className="font-mono-num shrink-0 rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-0.5 text-[10px] font-semibold text-[#09090B] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA] sm:hidden">
-                        {tierWeapons.length}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
-                      {subtitle}
-                    </p>
-                    <p className="font-mono-num mt-2 hidden text-[11px] font-semibold text-[#52525B] dark:text-[#A1A1AA] sm:block">
-                      {tierWeapons.length} {tierWeapons.length === 1 ? 'weapon' : 'weapons'}
-                    </p>
-                  </div>
-                </header>
+          return (
+            <section
+              key={tier}
+              aria-labelledby={`tier-${tier}`}
+              className="overflow-hidden rounded-md border border-line bg-surface md:grid md:grid-cols-[7rem_minmax(0,1fr)] lg:grid-cols-[9rem_minmax(0,1fr)]"
+            >
+              <header className="flex items-center gap-3 bg-gold px-4 py-2 text-[#09090B] md:flex-col md:items-start md:justify-between md:py-4">
+                <h2
+                  id={`tier-${tier}`}
+                  className="font-display text-5xl leading-none font-bold md:text-8xl"
+                >
+                  {tier}
+                  <span className="sr-only"> Tier</span>
+                </h2>
+                <p className="text-sm leading-snug font-semibold">{subtitle}</p>
+              </header>
 
-                <ul className="grid content-start grid-cols-1 gap-2.5 lg:grid-cols-2 xl:grid-cols-3">
-                  {tierWeapons.map((weapon) => {
-                    const buildCount = countByWeapon.get(weapon.slug) ?? 0;
-                    const { damage, fireRate, mobility } = weapon.baseStats;
+              <ul className="divide-y divide-line">
+                {tierWeapons.map((weapon) => {
+                  const builds = buildsByWeapon.get(weapon.slug);
+                  const buildCount = builds?.count ?? 0;
+                  const thumb = builds?.top.thumbnailUrl || builds?.top.imageUrl;
 
-                    return (
-                      <li key={weapon.slug} className="min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => onSelectWeapon(weapon.slug, mode)}
-                          title={`${weapon.metaNote} · DMG ${damage} · ROF ${fireRate} · MOB ${mobility}`}
-                          className="card-interactive group flex min-h-16 w-full min-w-0 items-center gap-3 rounded-xl border border-[#E4E4E7] bg-[#FFFFFF] px-3.5 py-3 text-left dark:border-[#27272A] dark:bg-[#111114]"
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                              <span className="font-display wrap-anywhere text-[15px] font-bold text-[#09090B] dark:text-[#FAFAFA] sm:text-sm">
-                                {weapon.name}
+                  return (
+                    <li key={weapon.slug}>
+                      <button
+                        type="button"
+                        onClick={() => onSelectWeapon(weapon.slug, mode)}
+                        className="btn-tactile group flex w-full min-w-0 items-center gap-4 p-3 text-left hover:bg-raised focus-visible:-outline-offset-4! sm:p-4"
+                      >
+                        <span className="hidden aspect-[20/9] w-44 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-well text-xs text-[#A1A1AA] sm:flex">
+                          {thumb ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={thumb}
+                              alt=""
+                              loading="lazy"
+                              className="h-full w-full object-contain"
+                            />
+                          ) : buildCount > 0 ? (
+                            'No screenshot'
+                          ) : (
+                            'No builds yet'
+                          )}
+                        </span>
+
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-baseline gap-x-2.5">
+                            <span className="font-display text-xl leading-tight font-bold wrap-anywhere text-ink md:text-2xl">
+                              {weapon.name}
+                            </span>
+                            <span className="text-[13px] text-muted">{weapon.weaponClass}</span>
+                            {weapon.slug === 'signal-50' && (
+                              <span className="rounded-sm bg-ink px-1.5 text-xs font-bold text-canvas">
+                                NEW
                               </span>
-                              <span className="font-mono-num rounded border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.2 text-[10px] font-medium text-[#52525B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]">
-                                {weapon.weaponClass}
-                              </span>
-                              {weapon.slug === 'signal-50' && (
-                                <span className="font-mono-num rounded bg-[#09090B] px-1.5 py-0.2 text-[9px] font-bold text-white uppercase dark:bg-[#FAFAFA] dark:text-[#09090B]">
-                                  NEW
-                                </span>
-                              )}
-                            </span>
-                            <span className="mt-1 block line-clamp-2 text-[11px] leading-snug text-[#52525B] dark:text-[#A1A1AA] sm:line-clamp-1">
-                              {weapon.metaNote}
-                            </span>
-                            <span className="sr-only">
-                              Damage {damage}, Fire Rate {fireRate}, Mobility {mobility}
-                            </span>
+                            )}
                           </span>
-
-                          <span className="font-mono-num shrink-0 rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-2 py-1 text-[10px] font-semibold whitespace-nowrap text-[#09090B] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
+                          <span className="mt-1 line-clamp-2 text-[13px] leading-snug text-pretty text-muted">
+                            {weapon.metaNote}
+                          </span>
+                          <span className="mt-1.5 block text-[13px] font-semibold text-ink lg:hidden">
                             {buildCount} {buildCount === 1 ? 'build' : 'builds'}
                           </span>
+                        </span>
 
-                          <ArrowRight
-                            aria-hidden="true"
-                            className="size-4 shrink-0 text-[#52525B] transition-transform duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-[#09090B] motion-reduce:transform-none dark:text-[#A1A1AA] dark:group-hover:text-[#FAFAFA] sm:size-3.5"
-                          />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            );
-          })}
-        </div>
+                        <span className="hidden shrink-0 gap-5 xl:flex">
+                          {STAT_META.map(({ key, label, short }) => (
+                            <span key={key} className="w-8">
+                              <span className="block text-xs text-muted" aria-hidden="true">
+                                {short}
+                              </span>
+                              <span className="sr-only">{label}</span>
+                              <span className="font-display block text-lg leading-tight font-semibold tabular-nums text-ink">
+                                {weapon.baseStats[key]}
+                              </span>
+                            </span>
+                          ))}
+                        </span>
+
+                        <span className="hidden w-18 shrink-0 text-right text-sm font-semibold text-ink lg:block">
+                          {buildCount} {buildCount === 1 ? 'build' : 'builds'}
+                        </span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-5 shrink-0 text-muted group-hover:text-ink"
+                        />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })
       )}
     </section>
   );

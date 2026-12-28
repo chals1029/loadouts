@@ -1,20 +1,20 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { Moon, Sun } from 'lucide-react';
 
 export type ThemeMode = 'light' | 'dark';
 
-const STORAGE_KEY = 'codm-loadouts-theme-v1';
+const STORAGE_KEY = 'codm-loadouts-theme-v2';
 const THEME_EVENT = 'codm-loadouts-theme-change';
 
 function getClientSnapshot(): ThemeMode {
-  if (typeof document === 'undefined') return 'light';
+  if (typeof document === 'undefined') return 'dark';
   return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
 }
 
 function getServerSnapshot(): ThemeMode {
-  return 'light';
+  return 'dark';
 }
 
 function applyThemeToDom(mode: ThemeMode) {
@@ -22,7 +22,7 @@ function applyThemeToDom(mode: ThemeMode) {
   const isDark = mode === 'dark';
   document.documentElement.classList.toggle('dark', isDark);
   document.documentElement.style.colorScheme = mode;
-  const themeColor = isDark ? '#09090B' : '#FFFFFF';
+  const themeColor = isDark ? '#09090B' : '#F8F9FB';
   const metas = document.querySelectorAll('meta[name="theme-color"]');
   if (metas.length > 0) {
     metas.forEach((meta) => meta.setAttribute('content', themeColor));
@@ -38,12 +38,12 @@ function subscribeTheme(onStoreChange: () => void): () => void {
 
   const handleStorage = (event: StorageEvent) => {
     if (event.key === null) {
-      applyThemeToDom('light');
+      applyThemeToDom('dark');
       onStoreChange();
       return;
     }
     if (event.key === STORAGE_KEY) {
-      const next: ThemeMode = event.newValue === 'dark' ? 'dark' : 'light';
+      const next: ThemeMode = event.newValue === 'light' ? 'light' : 'dark';
       applyThemeToDom(next);
       onStoreChange();
     }
@@ -85,6 +85,9 @@ interface ThemeToggleProps {
 export function ThemeToggle({ className = '' }: ThemeToggleProps) {
   const { isDark, toggleTheme } = useTheme();
 
+  // Hydration re-inserts the server theme-color tag, so sync it once more after mount.
+  useEffect(() => applyThemeToDom(getClientSnapshot()), []);
+
   return (
     <button
       type="button"
@@ -92,7 +95,7 @@ export function ThemeToggle({ className = '' }: ThemeToggleProps) {
       aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
       aria-pressed={isDark}
       title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-      className={`btn-tactile inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] text-[#09090B] hover:border-[#A1A1AA] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#111114] dark:text-[#FAFAFA] dark:hover:border-[#52525B] md:size-9 ${className}`}
+      className={`btn-tactile inline-flex size-11 shrink-0 items-center justify-center rounded border border-line bg-surface text-ink hover:border-edge hover:bg-raised ${className}`}
     >
       {isDark ? (
         <Sun className="size-4" aria-hidden="true" />
