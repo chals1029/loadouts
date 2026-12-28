@@ -6,6 +6,7 @@ import {
   detectSexualText,
   readLikedIds,
   reserveGeminiVisionRequest,
+  verifyImageModerationToken,
   withModeratedWrite,
 } from '@/lib/moderation';
 import {
@@ -223,14 +224,26 @@ export async function POST(request: Request) {
         return banDevice(identity, 'Sexual/NSFW upload text', blockedMessage);
       }
       if (process.env.GEMINI_API_KEY?.trim()) {
+        const moderationToken = typeof body.moderationToken === 'string' ? body.moderationToken : undefined;
         for (const dataUrl of new Set([fullImageData, thumbImageData])) {
           if (dataUrl === null) continue;
+          if (request.signal.aborted) {
+            return Response.json({ error: 'Upload canceled.' }, { status: 499 });
+          }
           const image = decodeScreenshotDataUrl(dataUrl);
+          if (verifyImageModerationToken(moderationToken, image.bytes)) continue;
           const budget = reserveGeminiVisionRequest();
           if (!budget.allowed) {
             return tooManyRequests('Image moderation limit reached. Please try again later.', budget.retryAfterSeconds);
           }
-          const moderation = await detectSexualImageWithGemini(image.base64, image.mimeType);
+          const moderation = await detectSexualImageWithGemini(
+            image.base64,
+            image.mimeType,
+            request.signal
+          );
+          if (request.signal.aborted) {
+            return Response.json({ error: 'Upload canceled.' }, { status: 499 });
+          }
           if (moderation.flagged) return banDevice(identity, 'Sexual/NSFW upload image', blockedMessage);
           if (!moderation.checked) {
             return Response.json({ error: 'Screenshot moderation is unavailable. Please try again later.' }, { status: 503 });
@@ -238,8 +251,25 @@ export async function POST(request: Request) {
         }
       }
 
+      if (request.signal.aborted) {
+        return Response.json({ error: 'Upload canceled.' }, { status: 499 });
+      }
+
       if (fullImageData !== null) imageUrl = await saveCompressedImage(fullImageData, 'full');
-      if (thumbImageData !== null) thumbnailUrl = await saveCompressedImage(thumbImageData, 'thumb');
+      if (request.signal.aborted) {
+        if (imageUrl) await removeLoadoutImages([imageUrl]);
+        return Response.json({ error: 'Upload canceled.' }, { status: 499 });
+      }
+      if (thumbImageData !== null) {
+        thumbnailUrl =
+          thumbImageData === fullImageData
+            ? imageUrl
+            : await saveCompressedImage(thumbImageData, 'thumb');
+      }
+      if (request.signal.aborted) {
+        if (imageUrl || thumbnailUrl) await removeLoadoutImages([imageUrl, thumbnailUrl]);
+        return Response.json({ error: 'Upload canceled.' }, { status: 499 });
+      }
       const record: LoadoutRecord = {
         id: `bld-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`,
         weaponSlug: catalogMatch?.slug ?? makeWeaponSlug(weaponName),

@@ -162,6 +162,7 @@ export interface VisionScanResult {
   confidence: 'high' | 'medium' | 'low';
   source: 'gemini-vision' | 'demo-fallback';
   warning?: string;
+  moderationToken?: string;
 }
 
 export const ATTACHMENT_SLOTS: AttachmentSlot[] = [

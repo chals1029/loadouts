@@ -1,8 +1,9 @@
 import { buildDefaultStats, findWeaponByName, findWeaponBySlug } from '@/lib/codm-catalog';
 import {
   banDevice,
+  createImageModerationToken,
+  fetchGeminiWithRetry,
   geminiSafetySettings,
-  geminiVisionUrl,
   hasGeminiSexualSafetyFlag,
   readGeminiJson,
   reserveGeminiVisionRequest,
@@ -69,7 +70,7 @@ const scanSchema = {
       properties: Object.fromEntries(statKeys.map((key) => [key, statSchema])),
     },
   },
-  required: ['weaponName', 'mode', 'playstyle', 'gunsmithCode', 'confidence', 'attachments', 'stats'],
+  required: ['weaponName', 'isSexualContent', 'mode', 'playstyle', 'gunsmithCode', 'confidence', 'attachments', 'stats'],
 };
 
 const prompt = `Read the visible Call of Duty: Mobile Gunsmith data in this screenshot.
@@ -113,7 +114,7 @@ function demoScan(): VisionScanResult {
     stats: buildDefaultStats(weapon),
     confidence: 'low',
     source: 'demo-fallback',
-    warning: 'Automatic scanning is unavailable. Your screenshot is attached. Enter the attachments and stats manually.',
+    warning: 'Automatic scanning is unavailable. Your screenshot is attached and ready to publish.',
   };
 }
 
@@ -123,7 +124,12 @@ function parseScan(parsed: unknown): VisionScanResult {
   }
 
   const name = readText(parsed.weaponName, 48);
-  if (!name) throw new RequestError('Could not read the weapon name. Enter the build details manually.', 422);
+  if (!name) {
+    throw new RequestError(
+      'Could not read the weapon name from this screenshot. Tap Scan again or publish as is.',
+      422
+    );
+  }
   const weapon = findWeaponByName(name);
   const weaponName = weapon?.name ?? name;
   const rawTitle = typeof parsed.title === 'string' ? sanitizeText(parsed.title) : '';
@@ -183,12 +189,12 @@ export async function POST(request: Request) {
       return tooManyRequests('Scan limit reached. Please try again later.', budget.retryAfterSeconds);
     }
 
-    const timeout = AbortSignal.timeout(20_000);
+    const overallTimeout = AbortSignal.timeout(35_000);
+    const signal = AbortSignal.any([request.signal, overallTimeout]);
     try {
-      const response = await fetch(geminiVisionUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
+      const response = await fetchGeminiWithRetry(
+        apiKey,
+        {
           contents: [{
             parts: [{ text: prompt }, {
               inlineData: { mimeType: image.mimeType, data: body.imageBase64 },
@@ -200,13 +206,12 @@ export async function POST(request: Request) {
             responseMimeType: 'application/json',
             responseJsonSchema: scanSchema,
           },
-        }),
-        redirect: 'error',
-        signal: AbortSignal.any([request.signal, timeout]),
-      });
+        },
+        { signal, perAttemptTimeoutMs: 15_000, maxRetries: 2, label: 'scan-screenshot' }
+      );
       if (!response.ok) {
         void response.body?.cancel().catch(() => undefined);
-        throw new Error('Gemini rejected the request.');
+        throw new Error(`Gemini rejected the request (${response.status}).`);
       }
       const payload: unknown = await response.json();
       const blockedMessage = 'Screenshot blocked: sexual/NSFW content detected. This device has been banned for 3 days.';
@@ -215,12 +220,17 @@ export async function POST(request: Request) {
       if (isRecord(scan) && scan.isSexualContent === true) {
         return banDevice(identity, 'Sexual/NSFW screenshot', blockedMessage);
       }
-      return Response.json(parseScan(scan));
+      const parsed = parseScan(scan);
+      const explicitlySafe = isRecord(scan) && scan.isSexualContent === false;
+      return Response.json({
+        ...parsed,
+        ...(explicitlySafe ? { moderationToken: createImageModerationToken(image.bytes) } : {}),
+      });
     } catch (error) {
       if (error instanceof RequestError) throw error;
       return Response.json(
-        { error: 'Automatic scan failed. You can enter the build details manually.' },
-        { status: timeout.aborted ? 504 : 502 }
+        { error: 'Automatic scan hit a temporary snag. Tap Scan again, or publish your screenshot directly.' },
+        { status: overallTimeout.aborted ? 504 : 502 }
       );
     }
   });

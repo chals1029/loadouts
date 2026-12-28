@@ -304,14 +304,20 @@ export function UploadLoadoutModal({
     setErrorMsg(null);
     setBanNotice(null);
 
+    const dataUrlMatch = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(
+      img.fullDataUrl
+    );
+    const scanMimeType = dataUrlMatch?.[1] ?? img.visionMimeType;
+    const scanBase64 = dataUrlMatch?.[2] ?? img.visionBase64;
+
     try {
       const res = await fetch('/api/scan-screenshot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
-          imageBase64: img.visionBase64,
-          mimeType: img.visionMimeType,
+          imageBase64: scanBase64,
+          mimeType: scanMimeType,
         }),
       });
 
@@ -456,7 +462,7 @@ export function UploadLoadoutModal({
         tiktokHandle: cleanedTiktok || null,
         instagramHandle: cleanedInstagram || null,
         fullImageDataUrl: compressed.fullDataUrl,
-        thumbImageDataUrl: compressed.thumbDataUrl,
+        thumbImageDataUrl: compressed.fullDataUrl,
       };
 
       if (extracted && extracted.source === 'gemini-vision') {
@@ -467,6 +473,7 @@ export function UploadLoadoutModal({
         payload.playstyle = extracted.playstyle;
         payload.attachments = extracted.attachments;
         payload.stats = extracted.stats;
+        if (extracted.moderationToken) payload.moderationToken = extracted.moderationToken;
       }
 
       const res = await fetch('/api/loadouts', {
