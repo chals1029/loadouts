@@ -50,6 +50,35 @@ export function checkRateLimit(
   return { allowed: true, remaining: limit - bucket.count, retryAfterSeconds: 0 };
 }
 
+export function checkRateLimitPair(
+  first: { key: string; limit: number; windowMs: number },
+  second: { key: string; limit: number; windowMs: number }
+): { allowed: boolean; blockedBucket: 0 | 1 | 2; remaining: number; retryAfterSeconds: number } {
+  if (first.key === second.key) {
+    return { allowed: false, blockedBucket: 1, remaining: 0, retryAfterSeconds: 1 };
+  }
+  const secondCheck = checkRateLimit(second.key, second.limit, second.windowMs, { consume: false });
+  if (!secondCheck.allowed) {
+    return { allowed: false, blockedBucket: 2, remaining: 0, retryAfterSeconds: secondCheck.retryAfterSeconds };
+  }
+  const firstCheck = checkRateLimit(first.key, first.limit, first.windowMs, { consume: false });
+  if (!firstCheck.allowed) {
+    return { allowed: false, blockedBucket: 1, remaining: 0, retryAfterSeconds: firstCheck.retryAfterSeconds };
+  }
+  const needed = (state.buckets.has(first.key) ? 0 : 1) + (state.buckets.has(second.key) ? 0 : 1);
+  if (state.buckets.size + needed > maxBuckets) {
+    return { allowed: false, blockedBucket: 1, remaining: 0, retryAfterSeconds: 30 };
+  }
+  const firstDone = checkRateLimit(first.key, first.limit, first.windowMs, { consume: true });
+  const secondDone = checkRateLimit(second.key, second.limit, second.windowMs, { consume: true });
+  return {
+    allowed: true,
+    blockedBucket: 0,
+    remaining: Math.min(firstDone.remaining, secondDone.remaining),
+    retryAfterSeconds: 0,
+  };
+}
+
 export function getTrustedClientIp(headers: Headers): string | null {
   // Vercel owns this header. Next.js alone lets incoming clients supply forwarding headers.
   const forwarded = process.env.VERCEL === '1'

@@ -11,12 +11,12 @@ import {
 } from '@/lib/moderation';
 import {
   RequestError,
-  checkRateLimit,
   readJsonObject,
   requestErrorResponse,
   tooManyRequests,
 } from '@/lib/rate-limit';
 import {
+  consumeDurableRateLimitPair,
   createLoadout,
   decodeScreenshotDataUrl,
   getEffectiveWeapons,
@@ -172,9 +172,18 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return withModeratedWrite(request, 'Failed to save loadout.', async (identity) => {
-    const limit = checkRateLimit(`upload:${identity.ipHash ?? 'local'}`, 8, 10 * 60 * 1000);
+    const actor = identity.ipHash ?? identity.deviceIdHash;
+    const limit = await consumeDurableRateLimitPair(
+      { key: `upload:burst:${actor}`, limit: 6, windowMs: 10 * 60 * 1000 },
+      { key: `upload:day:${actor}`, limit: 20, windowMs: 24 * 60 * 60 * 1000 }
+    );
     if (!limit.allowed) {
-      return tooManyRequests('Upload limit reached. Please try again later.', limit.retryAfterSeconds);
+      return tooManyRequests(
+        limit.blockedBucket === 2
+          ? 'Daily upload limit reached. Please try again tomorrow.'
+          : 'Upload limit reached. Please try again later.',
+        limit.retryAfterSeconds
+      );
     }
 
     let imageUrl: string | null = null;
@@ -232,7 +241,7 @@ export async function POST(request: Request) {
           }
           const image = decodeScreenshotDataUrl(dataUrl);
           if (verifyImageModerationToken(moderationToken, image.bytes)) continue;
-          const budget = reserveGeminiVisionRequest();
+          const budget = await reserveGeminiVisionRequest();
           if (!budget.allowed) {
             return tooManyRequests('Image moderation limit reached. Please try again later.', budget.retryAfterSeconds);
           }

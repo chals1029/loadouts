@@ -23,7 +23,7 @@ For optional services, copy `.env.example` to `.env.local`, fill in the values, 
 
 ## Privacy, moderation & limits
 
-- **Storage & rate limits:** Vercel uses Supabase for persistent data. Local JSON writes are coordinated within one server process. On Vercel Hobby, in-memory rate limits, including the shared Gemini scan budget across IPs, apply per serverless instance. Higher-traffic deployments can use Upstash Redis or Postgres to share limits across instances.
+- **Storage & rate limits:** Vercel uses Supabase for persistent data and durable rate limits (`public.rate_limits` via `consume_rate_limit` and `consume_rate_limit_pair`, covering per-IP/device bursts, daily scan/upload caps, admin lockouts, and the global Gemini RPM/RPD budget aligned to free-tier limits). Local development falls back to JSON and in-memory rate limits.
 - **Image uploads & Gemini:** When Gemini is configured, every screenshot you add or publish is automatically sent to Google's Gemini API to read weapon details and check for sexual or NSFW content. Sexual or NSFW content triggers a 3-day device ban. Published screenshots are publicly viewable by URL. Under Google's unpaid free tier, submitted images may be used by Google to improve its products and reviewed by humans, so do not upload private or sensitive images. [Google unpaid data use](https://aistudio.google.com/docs/terms#data-use-unpaid). The API accepts WebP, JPEG, or PNG, with a 600 KiB limit per saved image and a 3 MiB limit per scan.
 - **Cookies & abuse prevention:** The app sets signed `HttpOnly` cookies to remember likes per device and assign an anonymous device identifier. For 72-hour NSFW/abuse moderation bans, only cryptographic hashes of the device identifier and IP address are stored in `device_bans`.
 

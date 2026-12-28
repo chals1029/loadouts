@@ -11,11 +11,10 @@ import {
 } from '@/lib/moderation';
 import {
   RequestError,
-  checkRateLimit,
   readJsonObject,
   tooManyRequests,
 } from '@/lib/rate-limit';
-import { decodeScreenshot, maxBase64Length } from '@/lib/store';
+import { consumeDurableRateLimitPair, decodeScreenshot, maxBase64Length } from '@/lib/store';
 import {
   ATTACHMENT_SLOTS,
   MAX_SCAN_IMAGE_BYTES,
@@ -174,9 +173,18 @@ function parseScan(parsed: unknown): VisionScanResult {
 
 export async function POST(request: Request) {
   return withModeratedWrite(request, 'Automatic scan failed.', async (identity) => {
-    const limit = checkRateLimit(`vision:${identity.ipHash ?? 'local'}`, 12, 10 * 60 * 1000);
+    const actor = identity.ipHash ?? identity.deviceIdHash;
+    const limit = await consumeDurableRateLimitPair(
+      { key: `vision:burst:${actor}`, limit: 8, windowMs: 10 * 60 * 1000 },
+      { key: `vision:day:${actor}`, limit: 25, windowMs: 24 * 60 * 60 * 1000 }
+    );
     if (!limit.allowed) {
-      return tooManyRequests('Scan limit reached. Please try again later.', limit.retryAfterSeconds);
+      return tooManyRequests(
+        limit.blockedBucket === 2
+          ? 'Daily scan limit reached. Please try again tomorrow.'
+          : 'Scan limit reached. Please try again later.',
+        limit.retryAfterSeconds
+      );
     }
 
     const body = await readJsonObject(request, maxBodyBytes);
@@ -184,7 +192,7 @@ export async function POST(request: Request) {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) return Response.json(demoScan());
 
-    const budget = reserveGeminiVisionRequest();
+    const budget = await reserveGeminiVisionRequest();
     if (!budget.allowed) {
       return tooManyRequests('Scan limit reached. Please try again later.', budget.retryAfterSeconds);
     }

@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { CODM_WEAPONS, STARTER_LOADOUTS } from './codm-catalog';
-import { RequestError } from './rate-limit';
+import { checkRateLimit, checkRateLimitPair, RequestError } from './rate-limit';
 import {
   IMAGE_EXTENSIONS,
   MAX_SAVED_IMAGE_BYTES,
@@ -706,4 +706,83 @@ export async function updateLoadoutModeration(
     if (patch.isFeaturedMeta !== undefined) target.isFeaturedMeta = patch.isFeaturedMeta;
     if (patch.clearReports) target.reports = 0;
   });
+}
+
+export async function consumeDurableRateLimit(
+  key: string,
+  limit: number,
+  windowMs: number,
+  { consume = true }: { consume?: boolean } = {}
+): Promise<{ allowed: boolean; remaining: number; retryAfterSeconds: number }> {
+  const sb = getSupabaseAdmin();
+  if (!sb) {
+    return checkRateLimit(key, limit, windowMs, { consume });
+  }
+  try {
+    const { data, error } = await sb.client.rpc('consume_rate_limit', {
+      p_key: key,
+      p_limit: limit,
+      p_window_ms: windowMs,
+      p_consume: consume,
+    });
+    const row = Array.isArray(data) ? data[0] : data;
+    if (
+      error ||
+      !isRecord(row) ||
+      typeof row.allowed !== 'boolean' ||
+      typeof row.remaining !== 'number' ||
+      typeof row.retry_after_seconds !== 'number'
+    ) {
+      throw error ?? new Error('Malformed consume_rate_limit response.');
+    }
+    return {
+      allowed: row.allowed,
+      remaining: Math.max(0, Math.floor(row.remaining)),
+      retryAfterSeconds: Math.max(0, Math.ceil(row.retry_after_seconds)),
+    };
+  } catch {
+    console.warn('[rate-limit] Durable rate-limit RPC failed; failing closed.');
+    return { allowed: false, remaining: 0, retryAfterSeconds: 30 };
+  }
+}
+
+export async function consumeDurableRateLimitPair(
+  first: { key: string; limit: number; windowMs: number },
+  second: { key: string; limit: number; windowMs: number }
+): Promise<{ allowed: boolean; blockedBucket: 0 | 1 | 2; remaining: number; retryAfterSeconds: number }> {
+  const sb = getSupabaseAdmin();
+  if (!sb) {
+    return checkRateLimitPair(first, second);
+  }
+  try {
+    const { data, error } = await sb.client.rpc('consume_rate_limit_pair', {
+      p_key1: first.key,
+      p_limit1: first.limit,
+      p_window_ms1: first.windowMs,
+      p_key2: second.key,
+      p_limit2: second.limit,
+      p_window_ms2: second.windowMs,
+    });
+    const row = Array.isArray(data) ? data[0] : data;
+    if (
+      error ||
+      !isRecord(row) ||
+      typeof row.allowed !== 'boolean' ||
+      typeof row.blocked_bucket !== 'number' ||
+      typeof row.remaining !== 'number' ||
+      typeof row.retry_after_seconds !== 'number'
+    ) {
+      throw error ?? new Error('Malformed consume_rate_limit_pair response.');
+    }
+    const blockedBucket = row.blocked_bucket === 1 ? 1 : row.blocked_bucket === 2 ? 2 : 0;
+    return {
+      allowed: row.allowed,
+      blockedBucket,
+      remaining: Math.max(0, Math.floor(row.remaining)),
+      retryAfterSeconds: Math.max(0, Math.ceil(row.retry_after_seconds)),
+    };
+  } catch {
+    console.warn('[rate-limit] Durable dual rate-limit RPC failed; failing closed.');
+    return { allowed: false, blockedBucket: 1, remaining: 0, retryAfterSeconds: 30 };
+  }
 }

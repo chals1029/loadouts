@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { checkRateLimit, getTrustedClientIp, requestErrorResponse } from './rate-limit';
-import { createDeviceBan, findActiveBan } from './store';
+import { getTrustedClientIp, requestErrorResponse } from './rate-limit';
+import { consumeDurableRateLimitPair, createDeviceBan, findActiveBan } from './store';
 import { isLoadoutId, isRecord } from './types';
 
 const banDurationMs = 72 * 60 * 60 * 1000;
@@ -91,7 +91,7 @@ export async function fetchGeminiWithRetry(
   let lastResponse: Response | null = null;
   let lastError: unknown = null;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    if (attempt > 0 && !reserveGeminiVisionRequest().allowed) {
+    if (attempt > 0 && !(await reserveGeminiVisionRequest()).allowed) {
       console.warn(`[${label}] Vision budget exhausted immediately before retry ${attempt}`);
       if (lastResponse) return lastResponse;
       throw lastError ?? new Error('Vision budget exhausted before retry.');
@@ -240,8 +240,15 @@ export function detectSexualText(texts: string[]): boolean {
   });
 }
 
-export function reserveGeminiVisionRequest() {
-  return checkRateLimit('vision:global', 40, 60_000);
+const GEMINI_GLOBAL_RPM = 14;
+const GEMINI_GLOBAL_RPD = 480;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export async function reserveGeminiVisionRequest() {
+  return consumeDurableRateLimitPair(
+    { key: 'vision:global:rpm', limit: GEMINI_GLOBAL_RPM, windowMs: 60_000 },
+    { key: 'vision:global:rpd', limit: GEMINI_GLOBAL_RPD, windowMs: DAY_MS }
+  );
 }
 
 function hasSexualRating(ratings: unknown): boolean {

@@ -5,7 +5,7 @@ import { listActiveBans, removeDeviceBan } from '@/lib/store';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const auth = authorizeAdmin(request);
+  const auth = await authorizeAdmin(request);
   if (auth instanceof Response) return auth;
 
   try {
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const auth = authorizeAdmin(request);
+  const auth = await authorizeAdmin(request);
   if (auth instanceof Response) return auth;
 
   try {

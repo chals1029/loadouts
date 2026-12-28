@@ -10,7 +10,7 @@ import { isLoadoutId } from '@/lib/types';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const auth = authorizeAdmin(request);
+  const auth = await authorizeAdmin(request);
   if (auth instanceof Response) return auth;
 
   try {
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const auth = authorizeAdmin(request);
+  const auth = await authorizeAdmin(request);
   if (auth instanceof Response) return auth;
 
   try {
@@ -49,7 +49,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const auth = authorizeAdmin(request);
+  const auth = await authorizeAdmin(request);
   if (auth instanceof Response) return auth;
 
   try {
