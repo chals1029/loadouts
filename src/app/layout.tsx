@@ -50,10 +50,10 @@ export const metadata: Metadata = {
     type: 'website',
     images: [
       {
-        url: '/seeds/uss-9-snd.webp',
-        width: 1280,
-        height: 576,
-        alt: 'CODM Loadouts Gunsmith and Meta Tier Hub',
+        url: '/og-armory-v2.png',
+        width: 1200,
+        height: 630,
+        alt: 'CODM Loadouts Tactical Gunsmith and S-Tier Meta Hub',
       },
     ],
   },
@@ -61,7 +61,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
-    images: ['/seeds/uss-9-snd.webp'],
+    images: ['/og-armory-v2.png'],
   },
 };
 
