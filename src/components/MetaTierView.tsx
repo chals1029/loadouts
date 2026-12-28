@@ -19,18 +19,58 @@ interface MetaTierViewProps {
   onSelectWeapon: (weaponSlug: string, mode: GameMode) => void;
 }
 
-const TIER_CONFIG: Array<{ tier: MetaTier; subtitle: string }> = [
-  { tier: 'S', subtitle: 'Dominant ranked and scrim picks' },
+type MetaCategory = 'MP_SCRIMS' | 'MP_RANK' | 'BR';
+
+const META_CATEGORIES: Array<{
+  value: MetaCategory;
+  shortLabel: string;
+  label: string;
+  fullTitle: string;
+  tierSubtitle: string;
+  gameMode: GameMode;
+}> = [
+  {
+    value: 'MP_SCRIMS',
+    shortLabel: 'Scrims',
+    label: 'MP Scrims',
+    fullTitle: 'MP Scrims & Tournament',
+    tierSubtitle: 'Competitive scrim & tournament picks',
+    gameMode: 'MP',
+  },
+  {
+    value: 'MP_RANK',
+    shortLabel: 'MP Rank',
+    label: 'MP Ranked',
+    fullTitle: 'Multiplayer Ranked',
+    tierSubtitle: 'Dominant ranked ladder picks',
+    gameMode: 'MP',
+  },
+  {
+    value: 'BR',
+    shortLabel: 'BR',
+    label: 'Battle Royale',
+    fullTitle: 'Battle Royale',
+    tierSubtitle: 'Dominant Battle Royale picks',
+    gameMode: 'BR',
+  },
 ];
 
 function normalizeSearch(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+function tierForCategory(weapon: EffectiveWeaponItem, category: MetaCategory): MetaTier | 'OFF' {
+  if (category === 'MP_SCRIMS') return weapon.mpScrimTier === 'S' ? 'S' : 'OFF';
+  if (category === 'BR') return weapon.brTier;
+  return weapon.mpTier;
+}
+
 export function MetaTierView({ loadouts, weapons, onSelectWeapon }: MetaTierViewProps) {
-  const [mode, setMode] = useState<GameMode>('MP');
+  const [category, setCategory] = useState<MetaCategory>('MP_SCRIMS');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
+  const activeCategory = META_CATEGORIES.find((c) => c.value === category) ?? META_CATEGORIES[0];
+  const mode: GameMode = activeCategory.gameMode;
   const weaponList: EffectiveWeaponItem[] = weapons ?? CODM_WEAPONS;
 
   const buildsByWeapon = new Map<string, { count: number; top: LoadoutRecord }>();
@@ -54,12 +94,11 @@ export function MetaTierView({ loadouts, weapons, onSelectWeapon }: MetaTierView
     return normalizedAlpha.length > 0 && normalizeSearch(hay).includes(normalizedAlpha);
   };
 
-  const activeModeWeapons = weaponList.filter((w) => {
-    const wTier = mode === 'BR' ? w.brTier : w.mpTier;
-    return wTier !== 'OFF';
-  });
+  const activeModeWeapons = weaponList.filter((w) => tierForCategory(w, category) !== 'OFF');
 
   const totalMatchingWeapons = activeModeWeapons.filter(matchesQuery).length;
+  const nextCategory =
+    META_CATEGORIES[(META_CATEGORIES.findIndex((c) => c.value === category) + 1) % META_CATEGORIES.length];
 
   return (
     <section aria-labelledby="meta-title" className="space-y-5">
@@ -72,7 +111,7 @@ export function MetaTierView({ loadouts, weapons, onSelectWeapon }: MetaTierView
             Meta Tiers
           </h1>
           <p role="status" className="mt-2 text-sm text-muted">
-            {mode === 'MP' ? 'Multiplayer Ranked' : 'Battle Royale Isolated'}, {totalMatchingWeapons}{' '}
+            {activeCategory.fullTitle}, {totalMatchingWeapons}{' '}
             {totalMatchingWeapons === 1 ? 'weapon' : 'weapons'}
           </p>
         </div>
@@ -81,22 +120,23 @@ export function MetaTierView({ loadouts, weapons, onSelectWeapon }: MetaTierView
           <div
             role="group"
             aria-label="Tier list game mode"
-            className="grid grid-cols-2 gap-1 rounded border border-line bg-surface p-1"
+            className="grid grid-cols-3 gap-1 rounded border border-line bg-surface p-1"
           >
-            {(['MP', 'BR'] as const).map((value) => {
-              const active = mode === value;
+            {META_CATEGORIES.map((item) => {
+              const active = category === item.value;
               return (
                 <button
-                  key={value}
+                  key={item.value}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setMode(value)}
-                  className={`btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded-sm px-4 text-sm font-semibold whitespace-nowrap ${
+                  onClick={() => setCategory(item.value)}
+                  className={`btn-tactile inline-flex min-h-11 items-center justify-center gap-1.5 rounded-sm px-2.5 text-sm font-semibold whitespace-nowrap sm:gap-2 sm:px-3.5 ${
                     active ? 'bg-ink text-canvas' : 'text-muted hover:bg-raised hover:text-ink'
                   }`}
                 >
-                  <ModeIcon src={GAME_MODE_META[value].icon} className="h-4" />
-                  {value === 'MP' ? 'MP Ranked' : 'BR Isolated'}
+                  <ModeIcon src={GAME_MODE_META[item.gameMode].icon} className="h-4 shrink-0" />
+                  <span className="sm:hidden">{item.shortLabel}</span>
+                  <span className="hidden sm:inline">{item.label}</span>
                 </button>
               );
             })}
@@ -136,48 +176,37 @@ export function MetaTierView({ loadouts, weapons, onSelectWeapon }: MetaTierView
         <div className="rounded-md border border-line bg-surface px-6 py-14 text-center">
           <p className="text-pretty text-ink">
             {normalizedQuery
-              ? `No tracked ${mode} meta weapons match "${searchQuery.trim()}".`
-              : `No weapons are currently active in the ${mode} tier list.`}
+              ? `No tracked ${activeCategory.fullTitle} meta weapons match "${searchQuery.trim()}".`
+              : `No weapons are currently active in the ${activeCategory.fullTitle} tier list.`}
           </p>
           <button
             type="button"
             onClick={() =>
-              normalizedQuery ? setSearchQuery('') : setMode(mode === 'MP' ? 'BR' : 'MP')
+              normalizedQuery ? setSearchQuery('') : setCategory(nextCategory.value)
             }
             className="btn-tactile mt-4 inline-flex min-h-11 items-center justify-center rounded bg-ink px-4 text-sm font-semibold text-canvas hover:bg-ink/85"
           >
-            {normalizedQuery
-              ? 'Clear search'
-              : `Switch to ${mode === 'MP' ? 'BR Isolated' : 'MP Ranked'}`}
+            {normalizedQuery ? 'Clear search' : `Switch to ${nextCategory.fullTitle}`}
           </button>
         </div>
       ) : (
-        TIER_CONFIG.map(({ tier, subtitle }) => {
-          const tierWeapons = activeModeWeapons.filter((weapon) => {
-            const weaponTier = mode === 'BR' ? weapon.brTier : weapon.mpTier;
-            return weaponTier === tier && matchesQuery(weapon);
-          });
-          if (tierWeapons.length === 0) return null;
-
-          return (
-            <section
-              key={tier}
-              aria-labelledby={`tier-${tier}`}
-              className="overflow-hidden rounded-md border border-line bg-surface md:grid md:grid-cols-[7rem_minmax(0,1fr)] lg:grid-cols-[9rem_minmax(0,1fr)]"
+        <section
+          aria-labelledby="tier-S"
+          className="overflow-hidden rounded-md border border-line bg-surface md:grid md:grid-cols-[7rem_minmax(0,1fr)] lg:grid-cols-[9rem_minmax(0,1fr)]"
+        >
+          <header className="flex items-center gap-3 bg-gold px-4 py-2 text-[#09090B] md:flex-col md:items-start md:justify-between md:py-4">
+            <h2
+              id="tier-S"
+              className="font-display text-5xl leading-none font-bold md:text-8xl"
             >
-              <header className="flex items-center gap-3 bg-gold px-4 py-2 text-[#09090B] md:flex-col md:items-start md:justify-between md:py-4">
-                <h2
-                  id={`tier-${tier}`}
-                  className="font-display text-5xl leading-none font-bold md:text-8xl"
-                >
-                  {tier}
-                  <span className="sr-only"> Tier</span>
-                </h2>
-                <p className="text-sm leading-snug font-semibold">{subtitle}</p>
-              </header>
+              S
+              <span className="sr-only"> Tier</span>
+            </h2>
+            <p className="text-sm leading-snug font-semibold">{activeCategory.tierSubtitle}</p>
+          </header>
 
-              <ul className="divide-y divide-line">
-                {tierWeapons.map((weapon) => {
+          <ul className="divide-y divide-line">
+            {activeModeWeapons.filter(matchesQuery).map((weapon) => {
                   const builds = buildsByWeapon.get(weapon.slug);
                   const buildCount = builds?.count ?? 0;
                   const thumb = builds?.top.thumbnailUrl || builds?.top.imageUrl;
@@ -250,10 +279,8 @@ export function MetaTierView({ loadouts, weapons, onSelectWeapon }: MetaTierView
                     </li>
                   );
                 })}
-              </ul>
-            </section>
-          );
-        })
+          </ul>
+        </section>
       )}
     </section>
   );

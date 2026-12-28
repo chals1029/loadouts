@@ -224,7 +224,8 @@ function GunOptions({
           const isSelected = selectedSlug === w.slug;
           const count = buildCountBySlug.get(w.slug) ?? 0;
           const isMeta =
-            (modeFilter !== 'BR' && w.mpTier === 'S') || (modeFilter !== 'MP' && w.brTier === 'S');
+            (modeFilter !== 'BR' && (w.mpTier === 'S' || w.mpScrimTier === 'S')) ||
+            (modeFilter !== 'MP' && w.brTier === 'S');
 
           return (
             <button
@@ -868,7 +869,9 @@ export function LoadoutHub({
     const tier = weapon
       ? loadout.mode === 'BR'
         ? weapon.brTier
-        : weapon.mpTier
+        : weapon.mpTier === 'S' || weapon.mpScrimTier === 'S'
+          ? 'S'
+          : 'OFF'
       : loadout.isFeaturedMeta
         ? 'S'
         : 'OFF';

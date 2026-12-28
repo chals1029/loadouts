@@ -101,7 +101,6 @@ export function UploadLoadoutModal({
   const [scannedSubMode, setScannedSubMode] = useState<MpSubMode | null>(null);
   const [mpDropdownOpen, setMpDropdownOpen] = useState<boolean>(false);
   const [mpActiveIndex, setMpActiveIndex] = useState<number>(1);
-  const [autoScanOptIn, setAutoScanOptIn] = useState<boolean>(false);
 
   const [creatorName, setCreatorName] = useState<string>('');
   const [creatorUid, setCreatorUid] = useState<string>('');
@@ -399,16 +398,14 @@ export function UploadLoadoutModal({
       setCompressed(img);
       setCompressing(false);
 
-      if (visionConfigured && autoScanOptIn) {
+      if (visionConfigured) {
         await runVisionScan(img);
         return;
       }
 
       setScanBanner({
         tone: 'info',
-        text: visionConfigured
-          ? 'Screenshot ready. Scan it to fill in the build, or publish it as is.'
-          : 'Screenshot ready to publish.',
+        text: 'Screenshot ready to publish.',
       });
     } catch (err) {
       if (imageSeq !== imageSeqRef.current) return;
@@ -652,34 +649,6 @@ export function UploadLoadoutModal({
                 </div>
               )}
 
-              {visionConfigured && (
-                <label className="flex cursor-pointer items-start gap-3 py-1 has-disabled:cursor-default">
-                  <input
-                    type="checkbox"
-                    checked={autoScanOptIn}
-                    disabled={compressing}
-                    onChange={(e) => {
-                      if (compressing) return;
-                      const next = e.target.checked;
-                      setAutoScanOptIn(next);
-                      if (next && compressed && !extracted && !scanning) {
-                        void runVisionScan(compressed);
-                      }
-                    }}
-                    className="mt-0.5 size-5 shrink-0 accent-ink"
-                  />
-                  <span className="min-w-0 text-sm">
-                    <span className="block font-semibold text-ink">
-                      Fill in the build with Gemini Vision (Optional)
-                    </span>
-                    <span className="mt-0.5 block text-[13px] leading-snug text-muted">
-                      Sends your screenshot to Google Gemini as soon as you add it, to read the
-                      weapon, attachments and stats.
-                    </span>
-                  </span>
-                </label>
-              )}
-
               {scanBanner && (
                 <p
                   role={scanBanner.tone === 'error' ? 'alert' : 'status'}
@@ -725,7 +694,7 @@ export function UploadLoadoutModal({
 
               <p className="text-[13px] text-pretty text-muted">
                 {visionConfigured &&
-                  'When you publish, your screenshot is always sent to Google Gemini to check for sexual or NSFW content, even if you skip the optional scan. '}
+                  'Screenshots are automatically scanned with Google Gemini for weapon details and NSFW safety. '}
                 Sexual or NSFW content bans your device for 3 days.
               </p>
             </section>

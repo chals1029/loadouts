@@ -96,6 +96,7 @@ export interface WeaponCatalogItem {
   name: string;
   weaponClass: WeaponClass;
   mpTier: MetaTierSetting;
+  mpScrimTier?: MetaTierSetting;
   brTier: MetaTierSetting;
   metaNote: string;
   baseStats: Record<StatKey, number>;
